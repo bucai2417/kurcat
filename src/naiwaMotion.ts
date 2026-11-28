@@ -1,10 +1,37 @@
 /** Naiwa-only gestures, sampled in seconds; the cat keeps its own choreography. */
 import type { GroundRollPose } from './groundRoll3d';
+import type { PropKind } from './prop';
+import type { ReactionPose } from './petReactions';
 export interface NaiwaGesture { kind: string; age: number; duration: number; side: number }
 const smooth = (a: number, b: number, x: number) => {
   const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return u * u * (3 - 2 * u);
 };
+/** Cup phases come from the shared engine; there is no second drinking timer. */
+export interface NaiwaDrink {
+  kind: PropKind;
+  phase: 'rest' | 'reach' | 'lift' | 'sip' | 'return';
+  progress: number;
+  reaction: Pick<ReactionPose, 'amount' | 'burp' | 'squint'>;
+}
+export function drinkMotion(drink?: NaiwaDrink) {
+  const p = { open: 0, sip: 0, swallow: 0, burp: 0, squint: 0 };
+  if (!drink) return p;
+  const u = Math.max(0, Math.min(1, drink.progress));
+  // Return closes from the filtered current opening: an interrupted reach must
+  // never invent a sip when the cup has not yet touched the mouth.
+  p.sip = drink.phase === 'lift' ? smooth(.55, 1, u) : drink.phase === 'sip' ? 1 : 0;
+  // Tiny chin/neck pulses: sucking a straw, sipping a rim, or tasting pudding.
+  if (drink.phase === 'sip') {
+    const pulse = (center: number) => Math.exp(-Math.pow((u - center) / .10, 2));
+    p.swallow = (pulse(.32) + pulse(.72)) * smooth(0, .12, u) * (1 - smooth(.90, 1, u));
+  }
+  p.burp = drink.phase === 'rest' ? drink.reaction.burp : 0;
+  const aperture = drink.kind === 'boba' ? .30 : drink.kind === 'pudding' ? .78 : .62;
+  p.open = Math.max(aperture * p.sip * (1 - .20 * p.swallow), p.burp * .92);
+  p.squint = Math.max(p.sip * (drink.kind === 'pudding' ? .50 : .20), drink.reaction.squint);
+  return p;
+}
 export function waveMotion(age: number) {
   const lift = smooth(.12, .88, age) * (1 - smooth(2.35, 3.4, age));
   const swing = Math.sin((age - .88) * Math.PI * 2.5) * smooth(.88, 1.1, age) * (1 - smooth(2.05, 2.35, age));

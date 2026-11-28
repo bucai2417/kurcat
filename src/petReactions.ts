@@ -5,10 +5,10 @@ export type TypingMood = 'focus' | 'groove' | 'excited' | 'grumpy';
 export interface ReactionPose {
   lean: number; squash: number; pitch: number; yaw: number; roll: number;
   squint: number; shine: number; ears: number; tail: number;
-  paw: 'none' | 'cheek' | 'pump'; amount: number; mark: ReactionMark | null;
+  paw: 'none' | 'cheek' | 'pump'; amount: number; burp: number; mark: ReactionMark | null;
 }
 export const neutralReaction = (): ReactionPose => ({ lean: 0, squash: 0, pitch: 0, yaw: 0,
-  roll: 0, squint: 0, shine: 0, ears: 0, tail: 0, paw: 'none', amount: 0, mark: null });
+  roll: 0, squint: 0, shine: 0, ears: 0, tail: 0, paw: 'none', amount: 0, burp: 0, mark: null });
 const smooth = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
 /** Shared cadence for both renderers. It observes input; it never creates keystrokes. */
@@ -75,6 +75,7 @@ export function propReactionPose(kind: PropKind | null, age: number): ReactionPo
     p.squint = 0.65 * a; p.tail = 0.25 * a; p.mark = 'heart';
   } else if (kind === 'cola') {
     const burp = Math.exp(-Math.pow((age - 1.0) / 0.13, 2));
+    p.burp = burp * a;
     p.squash = (0.045 * Math.sin(Math.min(age, 1) * Math.PI) - burp * 0.07) * a;
     p.pitch = -0.18 * burp * a; p.roll = Math.sin(age * 8) * 0.025 * a;
     p.squint = 0.35 * burp; p.mark = 'bubble';

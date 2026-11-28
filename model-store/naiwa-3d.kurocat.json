@@ -8,10 +8,10 @@
     "behaviorContract": "cat-v1",
     "author": "DIY-Cat",
     "license": "模型作者文件随本项目提供；角色与参考图权利归原权利人，不授予原设计的额外许可。",
-    "revision": 4,
-    "description": "黄色圆润奶蛙，复用 3D 猫咪的键鼠、道具和行为引擎。坐姿尺寸稳定，肩胸随手臂联动，软臂绕开腹部并保持键鼠、杯柄接触；错峰伸懒腰可随输入平滑收回。瞳孔与头部跟随鼠标，不鼓腮。保留伸舌按键、抱手蹬腿打滚、无声吸鼻涕及坐着打盹流口水。应用已内置同款 2D/3D；此包用于独立副本。趴睡待制作，新行为需更新应用。",
+    "revision": 5,
+    "description": "黄色圆润奶蛙，复用 3D 猫咪的键鼠、道具和行为引擎。坐姿尺寸稳定，肩胸随手臂联动，软臂绕开腹部并保持键鼠、杯柄接触；伸懒腰同步张嘴打哈欠。瞳孔与头部跟随鼠标，模型源文件与作者动画均禁用鼓腮。饮用时按杯口或吸管张嘴、轻微吞咽，汽水放杯后打嗝冒泡；五种道具有不同回味。保留伸舌按键、抱手蹬腿打滚、无声吸鼻涕及坐着打盹流口水。应用已内置同款 2D/3D；此包用于独立副本。趴睡待制作，新行为需更新应用。",
     "glb": {
-      "sha256": "22bf496fb36b004aa7ad71fc2db4101269eef7a0a904796dfce0c2db13d25932",
+      "sha256": "dc08cd94be92d7abdc8e7ded54ba086dc33f01fea5639b9a886eb54c8c8e9f5c",
       "animations": {
         "idle": "idle",
         "typing": "typing",
@@ -37,6 +37,6 @@
     "accentSideColor": "#c99a1e"
   },
   "asset": {
-    "url": "https://raw.githubusercontent.com/bucai2417/kurcat/956bd6beb7e39301393851c773d2f7805810f23f/art/naiwa/naiwa.glb"
+    "url": "https://raw.githubusercontent.com/bucai2417/kurcat/6c3b4a50421a1334ca9e975c2959a206c740020c/art/naiwa/naiwa.glb"
   }
 }

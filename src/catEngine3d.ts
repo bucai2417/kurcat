@@ -763,6 +763,7 @@ export class KuroCatEngine3D {
   private propMood: PropKind | null = null;
   private typingReactions = new TypingReactions();
   private nextReactionFx = 0;
+  private burpFxActive = false;
   private propLift = 0;
   private propSipMin = 45;
   private propSipMax = 110;
@@ -3057,7 +3058,10 @@ export class KuroCatEngine3D {
       this.typingReactions.kind === 'groove' && typingPose.amount > .3 ? 'sway' : 'idle', this.idleAutoEnabled && !this.privacyMode);
     this.glbActor?.pose(dt, { head: this.headRot, lean: this.bend.x, hunch: this.bend.z,
       blink: 0, anger: this.privacyMode ? 0 : cross, sleeping: this.sleepAmt,
-      gesture: act ? { kind: act.kind, age: t - act.t0, duration: act.dur, side: act.side } : undefined, roll: this.rollPose });
+      gesture: act ? { kind: act.kind, age: t - act.t0, duration: act.dur, side: act.side } : undefined, roll: this.rollPose,
+      drink: this.propHandle && !this.privacyMode ? { kind: this.propKind, phase: this.propPhase,
+        progress: this.propPhase === 'rest' ? 0 : this.propPhaseT / this.propPhaseDur[this.propPhase],
+        reaction: propReaction } : undefined });
     this.positionProp();
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
@@ -3478,6 +3482,15 @@ export class KuroCatEngine3D {
     }
 
 
+    // One mouth-origin burst at the shared burp peak, after pose/contact updates.
+    const burping = propReaction.burp > .25;
+    if (burping && !this.burpFxActive) {
+      if (!this.glbActor?.socket('mouth', this.tmpFxPos))
+        this.tmpFxPos.set(0, -.08, .45).applyMatrix4(this.headMount.matrixWorld);
+      for (let i = 0; i < 3; i++)
+        this.spawnFx('bubble', this.tmpFxPos, new THREE.Vector3((i - 1) * .12, .28 + i * .06, .18), .11 + i * .025, .9);
+    }
+    this.burpFxActive = burping;
     const wakeAngry = this.sleepReaction.active(t);
     const caption = wakeAngry ? '还没睡够呢！' : t < this.soothedUntil ? '好啦，原谅你了' :
       propReaction.amount > 0.35 && this.propMood ? ({ coffee: '精神回来啦！', boba: '甜甜的好幸福', cola: '嗝，气泡冒出来了', energy: '元气充满！', pudding: '再来一口嘛' }[this.propMood] ?? '') :

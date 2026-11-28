@@ -1777,6 +1777,16 @@ test('live Naiwa shares normal desks, real prop contacts, gaze and interruptible
   assert.notDeepEqual(Array.from(pupil.geometry.attributes.position.array), rightPupil, 'pupils look independently of head');
   assert.equal(morph('CheekPuff.L'), 0, 'ordinary interaction never puffs cheeks');
   snapshot('scene-gaze');
+  const drinkMouth = actor.root.getObjectByName('NaiwaYawn');
+  const drinkSmile = gltf.scene.getObjectByName('Mouth');
+  const mouthBubbles = [];
+  const spawnFx = e.spawnFx;
+  t.mock.method(e, 'spawnFx', function(kind, pos, ...args) {
+    if (kind === 'bubble' && pos.distanceTo(world('mouth')) < 1e-5)
+      mouthBubbles.push({ phase: this.propPhase, kind: this.propKind });
+    return spawnFx.call(this, kind, pos, ...args);
+  });
+  const apertures = {};
   for (const [i, kind] of ['coffee', 'boba', 'cola', 'energy', 'pudding'].entries()) {
     const side = i % 2 ? 'left' : 'right';
     e.setPropConfig(propConfig(kind, side));
@@ -1798,10 +1808,58 @@ test('live Naiwa shares normal desks, real prop contacts, gaze and interruptible
       const torso = ray.intersectObject(surface, false).filter(hit => hit.face && [hit.face.a,hit.face.b,hit.face.c].every(torsoVertex));
       if (torso.length) assert.ok(point.z > Math.max(...torso.map(hit => hit.point.z)) + .015, kind + ' wrist clears torso');
     }
+    assert.equal(drinkMouth.visible, true, kind + ' opens mouth at cup contact');
+    assert.equal(drinkSmile.visible, false, kind + ' hides closed smile');
+    assert.equal(actor.root.getObjectByName('NaiwaTongueTip').visible, false, 'keyboard tongue stays inside while drinking');
+    const opening = drinkMouth.scale.y;
+    apertures[kind] = opening;
     snapshot('scene-' + kind);
-    e.onKeyDown(65); step(.1); assert.equal(e.propPhase, 'return');
-    e.onKeyUp(65); step(.6); assert.equal(e.propPhase, 'rest');
+    step(.22);
+    assert.ok(drinkMouth.scale.y < opening, kind + ' has a small swallowing pulse');
+    nearVector(h.mouthAnchor.clone().applyMatrix4(h.group.matrixWorld), world('mouth'), 1e-5, kind + ' swallow contact');
+    step(.14);
+    assert.ok(drinkMouth.scale.y > opening * .9, kind + ' recovers from swallowing');
+    step(.9); assert.equal(e.propPhase, 'rest');
+    assert.equal(drinkMouth.visible, false, 'putting cup down closes mouth');
+    assert.equal(drinkSmile.visible, true);
+    step(Math.max(0, 1.03 - (PROP_REACTION_DURATION - e.propMoodT)));
+    if (kind === 'cola') {
+      assert.equal(drinkMouth.visible, true, 'cola opens mouth again for a burp after putting cup down');
+      assert.ok(drinkMouth.scale.y > opening, 'burp rounds mouth wider than sipping: ' + JSON.stringify({height: drinkMouth.scale.y, opening, age: PROP_REACTION_DURATION - e.propMoodT}));
+      assert.equal(drinkSmile.visible, false);
+      snapshot('scene-cola-burp');
+    } else {
+      assert.equal(drinkMouth.visible, false, kind + ' has no burp');
+      snapshot('scene-' + kind + '-aftertaste');
+    }
+    assert.equal(morph('CheekPuff.L'), 0); assert.equal(morph('CheekPuff.R'), 0);
+    step(3.1);
+    assert.equal(drinkMouth.visible, false, kind + ' finishes with closed mouth');
+    assert.equal(drinkSmile.visible, true);
+    nearVector(actor.root.scale, scale); nearVector(actor.root.position, origin);
   }
+  assert.ok(apertures.boba < apertures.cola, 'straw has smaller mouth aperture');
+  assert.ok(apertures.pudding > apertures.cola, 'pudding has larger mouth aperture');
+  assert.equal(mouthBubbles.length, 3, 'exactly one three-bubble burst at the mouth');
+  assert.ok(mouthBubbles.every(b => b.kind === 'cola' && b.phase === 'rest'), 'only cola burps, after cup release');
+  for (const age of [.2, .9, 2.95]) {
+    e.setPropConfig(propConfig('cola', 'right'));
+    assert.equal(e.clickProp(), 'sipped'); step(age);
+    const wasOpen = drinkMouth.visible;
+    e.onKeyDown(65); step(1 / 30);
+    if (age === .2) assert.equal(drinkMouth.visible, false, 'interrupted reach cannot invent sipping');
+    if (wasOpen) assert.equal(drinkMouth.visible, true, 'input blends closing from the current mouth pose');
+    e.onKeyUp(65); step(.6);
+    assert.equal(e.propPhase, 'rest');
+    assert.equal(drinkMouth.visible, false, 'typing clears sip or aftertaste');
+    assert.equal(drinkSmile.visible, true);
+    const count = mouthBubbles.length; step(2);
+    assert.equal(mouthBubbles.length, count, 'interrupted drink cannot emit a delayed burp');
+  }
+  e.clickProp(); step(.9); e.setPrivacyMode(true); step(.6);
+  assert.equal(drinkMouth.visible, false, 'privacy closes mouth');
+  assert.equal(drinkSmile.visible, true);
+  e.setPrivacyMode(false);
   e.setPropConfig({ ...DEFAULT_PROP, enabled: false }); step(1);
   e.triggerIdleAction('wave'); e.idleAct.side = 1; step(.9); assert.equal(e.idleAct?.kind, 'wave');
   snapshot('scene-wave');

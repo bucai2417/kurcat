@@ -64,7 +64,7 @@
 
 已有开发依赖时运行 `npm run dev`，打开 `http://127.0.0.1:1420/harness.html?breed=builtin-naiwa&idle=0`，可展开参考图并逐个触发键鼠、道具、“嘴边鼓腮 · 跺脚”和“坐着打盹 · 流口水”。检查鼠标两侧的掌心朝向、指尖接触、嘴边两个小腮包，以及坐姿打盹时双脚保持支撑、头部轻轻点下、闭眼后嘴角渐渐流出口水。新增三种小动作也可从按钮触发，奶蛙互动没有专属音效。用“停止动作”检查收回是否平滑，再在动作中敲键盘检查中断衔接；无需打包。
 
-3D 奶蛙已有 [Blender 源文件与 GLB](../art/naiwa/README.md)，`/naiwa3d.html` 使用桌宠实际引擎检查键鼠、道具、视线、共享动作和正侧背视角。可导入 [修订 2 清单](../model-store/naiwa-3d.kurocat.json)，或直接导入完整裸 GLB，结构校验通过后自动启用 `three-naiwa-v1`。专用骨架需要 pelvis→spine→chest→head、左右连续 arm03–arm14→hand、有效 `surface_normal`、手指及 grip 挂点、腿脚层级及 footContact、头部 mouth / headTouch、PupilL / PupilR 网格、完整表情与 idle / nap 基础片段。中英文命名不能替代这些固定结构；确切校验与制作说明见 [奶蛙 3D 文档](naiwa-3d-design.md)。缺少结构时不可仅修改适配器名称强行安装，应使用 `three-glb-v1`。不支持直接导入 `.blend`，趴睡尚待制作。
+3D 奶蛙已有 [Blender 源文件与 GLB](../art/naiwa/README.md)，`/naiwa3d.html` 使用桌宠实际引擎检查键鼠、道具、视线、共享动作和正侧背视角。可导入 [修订 5 清单](../model-store/naiwa-3d.kurocat.json)，或直接导入完整裸 GLB，结构校验通过后自动启用 `three-naiwa-v1`。专用骨架需要 pelvis→spine→chest→head、左右连续 arm03–arm14→hand、有效 `surface_normal`、手指及 grip 挂点、腿脚层级及 footContact、头部 mouth / headTouch、PupilL / PupilR 网格、完整表情与 idle / nap 基础片段。中英文命名不能替代这些固定结构；确切校验与制作说明见 [奶蛙 3D 文档](naiwa-3d-design.md)。缺少结构时不可仅修改适配器名称强行安装，应使用 `three-glb-v1`。不支持直接导入 `.blend`，趴睡尚待制作。
 
 ### 行为来自适配器：内置、专用奶蛙与通用 GLB
 

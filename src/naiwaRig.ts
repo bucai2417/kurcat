@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TaperTube3D } from './keyboard3d';
-import { waveMotion, stretchMotion, sniffMotion, rollLimbs, type NaiwaGesture } from './naiwaMotion';
+import { waveMotion, stretchMotion, sniffMotion, rollLimbs, drinkMotion, type NaiwaDrink, type NaiwaGesture } from './naiwaMotion';
 import { NaiwaTorso } from './naiwaTorso';
 import type { GroundRollPose } from './groundRoll3d';
 
@@ -9,7 +9,7 @@ export interface NaiwaFrame {
   head: { pitch: number; yaw: number; roll: number };
   lean: number; hunch: number;
   blink: number; anger: number; sleeping: number;
-  gesture?: NaiwaGesture; roll?: GroundRollPose;
+  gesture?: NaiwaGesture; roll?: GroundRollPose; drink?: NaiwaDrink;
 }
 export interface NaiwaContacts {
   left: THREE.Vector3; right: THREE.Vector3;
@@ -63,6 +63,7 @@ export class NaiwaRig {
   private yawnMouth?: THREE.Group;
   private smile?: THREE.Object3D;
   private yawn = 0;
+  private drink = drinkMotion();
   private tongueAmount = 0;
   private tongueGoal = new THREE.Vector3();
   private pupils: Array<{ mesh: THREE.Mesh; positions: Float32Array; normals: Float32Array; center: THREE.Vector3 }> = [];
@@ -132,6 +133,9 @@ export class NaiwaRig {
     this.time += dt;
     this.gesture = input.gesture;
     this.sleeping = input.sleeping;
+    const drinking = drinkMotion(input.sleeping < .1 && !(input.roll?.tuck) ? input.drink : undefined);
+    for (const key of Object.keys(drinking) as Array<keyof typeof drinking>)
+      this.drink[key] += (drinking[key] - this.drink[key]) * (1 - Math.exp(-24 * dt));
     const response = 1 - Math.exp(-16 * dt);
     const st = stretchMotion(input.gesture?.kind === 'stretch' ? input.gesture.age : 4);
     const left = stretchMotion(input.gesture?.kind === 'stretch' ? input.gesture.age : 4, -1);
@@ -164,19 +168,21 @@ export class NaiwaRig {
     this.rotate('head', -.10 * this.stretch.open - .035 * this.yawn + .025 * this.stretch.settle, 0, 0);
     this.rotate('head', -.11 * this.inhale + .035 * this.wave.lift,
       -.06 * this.wave.side * this.wave.lift, -.055 * this.roll.wiggle);
+    this.rotate('head', .035 * this.drink.swallow, 0, 0);
+    this.rotate('chest', -.045 * this.drink.burp, 0, 0);
     this.expression += (Math.max(clamp(input.anger, 0, 1), this.roll.play * .72) - this.expression) * (1 - Math.exp(-12 * dt));
     // Mixer expression tracks cannot independently puff cheeks or sustain anger.
     this.morph('CheekPuff.L', 0);
     this.morph('CheekPuff.R', 0);
     this.morph('Frown', this.expression * .65);
     this.morph('Angry', this.expression * .8);
-    this.morph('Blink', Math.max(clamp(input.blink, 0, 1), input.sleeping * .98, this.inhale * .92, this.yawn * .96));
+    this.morph('Blink', Math.max(clamp(input.blink, 0, 1), input.sleeping * .98, this.inhale * .92, this.yawn * .96, this.drink.squint));
     this.morph('Drool', Math.max(0, (input.sleeping - .8) * 5));
     this.root.updateWorldMatrix(true, true);
   }
   /** Pupils share the cat's faster gaze spring; the head follows on its slower spring. */
   eyes(blink: number, sleep: number, gazeX = 0, gazeY = 0, curious = 0, excitement = 0): void {
-    this.morph('Blink', Math.max(clamp(blink, 0, 1), sleep * .98, this.inhale * .92, this.yawn * .96));
+    this.morph('Blink', Math.max(clamp(blink, 0, 1), sleep * .98, this.inhale * .92, this.yawn * .96, this.drink.squint));
     const awake = 1 - clamp(sleep, 0, 1);
     const sx = clamp(1 + curious * .22 + excitement * .07 - this.expression * .20, .8, 1.25);
     const sy = clamp(1 + curious * .08 - this.expression * .06, .94, 1.08);
@@ -273,17 +279,21 @@ export class NaiwaRig {
     }
     worldMatrix(this.detailRoot, new THREE.Matrix4());
     const holding = input.leftMode === 'cup' || input.rightMode === 'cup';
-    const opening = holding ? 0 : this.yawn;
+    const yawning = holding || this.drink.sip > .01 ? 0 : this.yawn;
+    const opening = Math.max(yawning, this.drink.open);
+    const drinking = this.drink.open > yawning;
     this.yawnMouth!.visible = opening > .015;
     if (this.smile) this.smile.visible = !this.yawnMouth!.visible;
     if (this.yawnMouth!.visible) {
       const rotation = this.head.getWorldQuaternion(new THREE.Quaternion());
       const scale = this.root.getWorldScale(new THREE.Vector3()).x;
-      this.yawnMouth!.position.copy(position(this.mouth)).add(new THREE.Vector3(0, -.035 * opening, .022).multiplyScalar(scale).applyQuaternion(rotation));
+      this.yawnMouth!.position.copy(position(this.mouth)).add(new THREE.Vector3(0, drinking ? 0 : -.035 * opening, .022).multiplyScalar(scale).applyQuaternion(rotation));
       this.yawnMouth!.quaternion.copy(rotation);
-      // Starts as the narrow smile, rounds into an open mouth, and closes with
-      // the exhale. The inner tongue stays inside, separate from the key tongue.
-      this.yawnMouth!.scale.set(.15 - .05 * opening, .007 + .135 * opening, .10).multiplyScalar(scale);
+      // Keep the drinking aperture centered on the cup's actual mouth socket.
+      // A straw has a smaller opening than a rim; a burp briefly rounds it wider.
+      // Yawning keeps its larger oval, with the small inner tongue always inside.
+      this.yawnMouth!.scale.set(drinking ? .042 + .055 * opening : .15 - .05 * opening,
+        .007 + (drinking ? .090 : .135) * opening, .10).multiplyScalar(scale);
     }
     const blocked = this.sleeping > .1 || this.roll.tuck > .01 || input.stomp > .01 || input.leftMode === 'cup' || input.rightMode === 'cup';
     const amount = !blocked && opening < .015 && input.tongue && this.canTongueReach(input.tongue) ? clamp(input.tongueWeight, 0, 1) : 0;
