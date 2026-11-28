@@ -285,15 +285,11 @@ bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 body['continuous_surface']=True
 body['rest_pose']='Standing; inward palms, short curled digits, continuous rounded wrist and shoulder'
 body['hand_design']='Thick palm, three short webbed fingers and opposing thumb; reference 2026-11-28'
-# Local expression shapes.
+# Keep legacy names for three-naiwa-v1 detection, but never deform the cheeks.
+# These inert targets also protect generic viewers and older app versions.
 body.shape_key_add(name='Basis')
-for name,side in [('CheekPuff.L',1),('CheekPuff.R',-1)]:
-    key=body.shape_key_add(name=name)
-    for v in body.data.vertices:
-        x,y,z=v.co
-        influence=math.exp(-((x-side*.215)/.13)**2-((z-2.68)/.13)**2)*smooth(-.09,-.23,y)
-        key.data[v.index].co.y-=.065*influence
-        key.data[v.index].co.x+=side*.026*influence
+for name in ['CheekPuff.L','CheekPuff.R']:
+    body.shape_key_add(name=name)
 key=body.shape_key_add(name='Breathe')
 for v in body.data.vertices:
     x,y,z=v.co;w=math.exp(-((z-1.5)/.58)**2)*(1-smooth(.65,.82,abs(x)))

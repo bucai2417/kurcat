@@ -61,6 +61,25 @@ assert.ok(body?.isSkinnedMesh);
 assert.ok(body.geometry.getAttribute('uv')?.count === body.geometry.getAttribute('position').count, 'Skin atlas UVs missing');
 assert.ok(body.material.map, 'Skin atlas not connected');
 for (const name of ['CheekPuff.L', 'CheekPuff.R', 'Breathe']) assert.ok(name in body.morphTargetDictionary, name);
+// The exported file itself must be safe in any GLB player, without NaiwaRig.
+for (const name of ['CheekPuff.L', 'CheekPuff.R']) {
+  const index = body.morphTargetDictionary[name];
+  assert.equal(body.morphTargetInfluences[index], 0, name + ' default');
+  for (const attribute of ['position', 'normal']) {
+    const target = body.geometry.morphAttributes[attribute]?.[index];
+    if (!target) continue;
+    const basis = body.geometry.attributes[attribute];
+    for (let i = 0; i < target.array.length; i++)
+      assert.ok(Math.abs(target.array[i] - (body.geometry.morphTargetsRelative ? 0 : basis.array[i])) < 2e-7, name + ' must be an inert compatibility target: ' + attribute);
+  }
+  for (const clip of result.animations) {
+    const track = clip.tracks.find(t => t.name === body.name + '.morphTargetInfluences');
+    if (!track) continue;
+    const stride = track.getValueSize();
+    for (let i = index; i < track.values.length; i += stride)
+      assert.equal(track.values[i], 0, clip.name + ' must not activate ' + name);
+  }
+}
 for (const mesh of meshes) {
   const weights = mesh.geometry.getAttribute('skinWeight');
   if (!weights) continue;
