@@ -77,7 +77,7 @@ export class NaiwaTorso {
     if (distance < .01) { p.x = x + side * rx; p.z = z; return; }
     p.x = x + dx / distance * rx; p.z = z + dz / distance * rz;
   }
-  route(points: THREE.Vector3[], side: number): void {
+  route(points: THREE.Vector3[], side: number, first = 2): void {
     const last = points.length - 1;
     for (let i = 0; i <= last; i++) {
       (this.local[i] ??= new THREE.Vector3()).copy(points[i]).applyMatrix4(this.inverse);
@@ -87,11 +87,11 @@ export class NaiwaTorso {
     // with relaxation so the elbow forms an arc, never a sharp collision kink.
     for (let pass = 0; pass < 8; pass++) {
       for (let i = 0; i <= last; i++) this.before[i].copy(this.local[i]);
-      for (let i = 2; i < last - 1; i++) {
+      for (let i = first; i < last - 1; i++) {
         if (pass > 0) this.local[i].lerp(this.point.copy(this.before[i - 1]).add(this.before[i + 1]).multiplyScalar(.5), .35);
         this.project(this.local[i], THREE.MathUtils.lerp(.16, .095, i / last), side);
       }
     }
-    for (let i = 2; i < last - 1; i++) points[i].copy(this.local[i]).applyMatrix4(this.root.matrixWorld);
+    for (let i = first; i < last - 1; i++) points[i].copy(this.local[i]).applyMatrix4(this.root.matrixWorld);
   }
 }

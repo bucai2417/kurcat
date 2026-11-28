@@ -114,6 +114,9 @@ test('incomplete Naiwa hierarchy or pupils cannot opt into live controls', async
   for (const [reason, change] of [
     ['detached head', (d, node) => { node('neck').children = []; }],
     ['detached shoulder', (d, node) => { node('chest').children = node('chest').children.filter(i => !d.nodes[i].name.startsWith('clavicle')); }],
+    ['missing shoulder surface normal', (d, node) => { delete node('arm01.L').extras.surface_normal; }],
+    ['unskinned shoulder root', (d, node) => { const i = d.nodes.indexOf(node('arm02.R')); d.skins.forEach(s => { s.joints = s.joints.filter(j => j !== i); }); }],
+    ['broken shoulder chain', (d, node) => { node('arm01.L').children = [d.nodes.indexOf(node('arm03.L'))]; node('arm02.L').children = []; }],
     ['foot outside skin joints', (d, node) => { const i = d.nodes.indexOf(node('foot.L')); d.skins.forEach(s => { s.joints = s.joints.filter(j => j !== i); }); }],
     ['missing pupil normals', (d, node) => { delete d.meshes[node('Pupil.L').mesh].primitives[0].attributes.NORMAL; }],
     ['pupil group instead of mesh', (d, node) => { const p = d.meshes[node('Pupil.L').mesh].primitives; p.push(structuredClone(p[0])); }],

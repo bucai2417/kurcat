@@ -1818,6 +1818,11 @@ test('live Naiwa shares normal desks, real prop contacts, gaze and interruptible
   e.onKeyUp(74); step(.8);
   nearVector(actor.root.scale, scale); nearVector(actor.root.position, origin);
   const shoulderRest = world('clavicleL'), armRest = world('arm03L');
+  const yawn = actor.root.getObjectByName('NaiwaYawn');
+  const smile = gltf.scene.getObjectByName('Mouth');
+  assert.equal(yawn.visible, false, 'no open mouth while idle');
+  assert.equal(smile.visible, true);
+  let peakOpening = 0;
   e.triggerIdleAction('stretch');
   assert.equal(e.idleAct.dur, 3.8);
   let stretchTime = 0, lastHand = world('gripLeft');
@@ -1830,17 +1835,38 @@ test('live Naiwa shares normal desks, real prop contacts, gaze and interruptible
     if (age === 1.8) {
       assert.ok(world('clavicleL').distanceTo(shoulderRest) > .035, 'stretch moves the weighted clavicle');
       assert.ok(world('arm03L').y > armRest.y + .08, 'upper arm rises with shoulder');
+      assert.equal(yawn.visible, true, 'stretch opens the mouth');
+      assert.equal(smile.visible, false, 'smile does not overlap the open mouth');
+      assert.ok(yawn.scale.y > yawn.scale.x, 'peak yawn is a rounded vertical opening');
+      assert.ok(morph('Blink') > .9, 'shared gaze update preserves yawning eyelids');
+      peakOpening = yawn.scale.y;
+      const mouth = actor.root.getObjectByName('NaiwaYawnMouth');
+      const tongue = actor.root.getObjectByName('NaiwaYawnTongue');
+      const hits = [];
+      mouth.raycast(null, hits); tongue.raycast(null, hits);
+      assert.equal(hits.length, 0, 'yawn detail cannot intercept petting');
     }
+    if (age === .25) assert.equal(yawn.visible, false, 'gathering precedes the yawn');
+    if (age === 1.2) assert.equal(yawn.visible, true, 'mouth opens gradually during the lift');
+    if (age === 3.3) assert.ok(yawn.scale.y < peakOpening * .2, 'exhale closes the mouth as arms lower');
     clearArms('stretch ' + age);
     snapshot('scene-stretch-' + String(age).replace('.', '-'));
   }
   assert.equal(e.idleAct, null);
+  assert.equal(yawn.visible, false, 'completed stretch closes mouth');
+  assert.equal(smile.visible, true, 'completed stretch restores smile');
   e.triggerIdleAction('stretch'); step(1.5);
+  assert.equal(yawn.visible, true);
+  const interruptedOpening = yawn.scale.y;
   const interruptedHand = world('gripLeft');
   e.onKeyDown(74); step(1 / 30);
   assert.equal(e.idleAct, null);
   assert.ok(world('gripLeft').distanceTo(interruptedHand) < .3, 'typing interrupts stretch without teleporting');
+  assert.equal(yawn.visible, true, 'interruption closes gradually instead of snapping shut');
+  assert.ok(yawn.scale.y < interruptedOpening, 'input starts the exhale');
   e.onKeyUp(74); step(1.2);
+  assert.equal(yawn.visible, false, 'input interruption finishes closing mouth');
+  assert.equal(smile.visible, true);
   nearVector(actor.root.scale, scale); nearVector(actor.root.position, origin);
   for (const layout of ['65', '108']) {
     e.setKeyboardConfig(layout, 'cat');e.setTailKeyConfig('custom', ['enter']);

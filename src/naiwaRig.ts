@@ -45,7 +45,7 @@ export class NaiwaRig {
   private arms: Arm[];
   private meshes: THREE.Mesh[] = [];
   private torso: NaiwaTorso;
-  private stretch = { left: 0, right: 0, open: 0, gather: 0, settle: 0 };
+  private stretch = { left: 0, right: 0, open: 0, gather: 0, settle: 0, yawn: 0 };
   private expression = 0;
   private time = 0;
   private gesture?: NaiwaGesture;
@@ -60,6 +60,9 @@ export class NaiwaRig {
   private tongueTip?: THREE.Mesh;
   private tongueMouth?: THREE.Mesh;
   private noseDrop?: THREE.Mesh;
+  private yawnMouth?: THREE.Group;
+  private smile?: THREE.Object3D;
+  private yawn = 0;
   private tongueAmount = 0;
   private tongueGoal = new THREE.Vector3();
   private pupils: Array<{ mesh: THREE.Mesh; positions: Float32Array; normals: Float32Array; center: THREE.Vector3 }> = [];
@@ -87,7 +90,7 @@ export class NaiwaRig {
     }
     this.torso = new NaiwaTorso(root, get('Naiwa_Surface') as THREE.SkinnedMesh);
     this.head = get('head') as THREE.Bone;
-    this.mouth = get('mouth'); this.headTouch = get('headTouch');
+    this.mouth = get('mouth'); this.headTouch = get('headTouch'); this.smile = scene.getObjectByName('Mouth');
     // Constructor runs in the bind pose, before AnimationMixer changes the bones.
     const segment = (name: string, next: string): Segment => {
       const bone = get(name) as THREE.Bone;
@@ -100,8 +103,8 @@ export class NaiwaRig {
       return { bone, correction: frame(direction, normal).invert().multiply(q), length: position(bone).distanceTo(position(get(next))) };
     };
     this.arms = ['R', 'L'].map(side => {
-      const segments = Array.from({ length: 12 }, (_, i) => segment('arm' + String(i + 3).padStart(2, '0') + side,
-        i === 11 ? 'hand' + side : 'arm' + String(i + 4).padStart(2, '0') + side));
+      const segments = Array.from({ length: 14 }, (_, i) => segment('arm' + String(i + 1).padStart(2, '0') + side,
+        i === 13 ? 'hand' + side : 'arm' + String(i + 2).padStart(2, '0') + side));
       const hand = segment('hand' + side, 'finger201' + side);
       const n = hand.bone.userData.surface_normal;
       const normal = new THREE.Vector3(n[0], n[2], -n[1]);
@@ -132,7 +135,7 @@ export class NaiwaRig {
     const response = 1 - Math.exp(-16 * dt);
     const st = stretchMotion(input.gesture?.kind === 'stretch' ? input.gesture.age : 4);
     const left = stretchMotion(input.gesture?.kind === 'stretch' ? input.gesture.age : 4, -1);
-    for (const [key, value] of Object.entries({ left: left.lift, right: st.lift, open: st.open, gather: st.gather, settle: st.settle })) {
+    for (const [key, value] of Object.entries({ left: left.lift, right: st.lift, open: st.open, gather: st.gather, settle: st.settle, yawn: st.yawn })) {
       const k = key as keyof typeof this.stretch;
       this.stretch[k] += (value - this.stretch[k]) * response;
     }
@@ -149,6 +152,7 @@ export class NaiwaRig {
     for (const key of ['left', 'right', 'wiggle', 'brace', 'play'] as const)
       this.roll[key] += (limbs[key] - this.roll[key]) * (1 - Math.exp(-14 * dt));
     this.roll.tuck = tuck;
+    this.yawn = this.stretch.yawn * (1 - clamp(input.sleeping * 5, 0, 1)) * (1 - tuck);
     // Small chest/head changes accompany input; the pelvis stays seated and planted.
     this.rotate('spine', clamp(input.hunch, -.15, .15) * .35, 0, -clamp(input.lean, -.25, .25) * .42);
     this.rotate('chest', clamp(input.hunch, -.15, .15) * .45, input.head.yaw * .12, -input.lean * .24);
@@ -157,7 +161,7 @@ export class NaiwaRig {
       .07 * this.wave.swing * this.wave.lift + .055 * this.roll.wiggle, -.07 * this.wave.side * this.wave.lift);
     this.rotate('spine', -.075 * this.stretch.open + .045 * this.stretch.gather, 0, .018 * this.stretch.settle);
     this.rotate('chest', -.11 * this.stretch.open, 0, .035 * (this.stretch.left - this.stretch.right));
-    this.rotate('head', -.10 * this.stretch.open + .025 * this.stretch.settle, 0, 0);
+    this.rotate('head', -.10 * this.stretch.open - .035 * this.yawn + .025 * this.stretch.settle, 0, 0);
     this.rotate('head', -.11 * this.inhale + .035 * this.wave.lift,
       -.06 * this.wave.side * this.wave.lift, -.055 * this.roll.wiggle);
     this.expression += (Math.max(clamp(input.anger, 0, 1), this.roll.play * .72) - this.expression) * (1 - Math.exp(-12 * dt));
@@ -166,13 +170,13 @@ export class NaiwaRig {
     this.morph('CheekPuff.R', 0);
     this.morph('Frown', this.expression * .65);
     this.morph('Angry', this.expression * .8);
-    this.morph('Blink', Math.max(clamp(input.blink, 0, 1), input.sleeping * .98, this.inhale * .92));
+    this.morph('Blink', Math.max(clamp(input.blink, 0, 1), input.sleeping * .98, this.inhale * .92, this.yawn * .96));
     this.morph('Drool', Math.max(0, (input.sleeping - .8) * 5));
     this.root.updateWorldMatrix(true, true);
   }
   /** Pupils share the cat's faster gaze spring; the head follows on its slower spring. */
   eyes(blink: number, sleep: number, gazeX = 0, gazeY = 0, curious = 0, excitement = 0): void {
-    this.morph('Blink', Math.max(clamp(blink, 0, 1), sleep * .98, this.inhale * .92));
+    this.morph('Blink', Math.max(clamp(blink, 0, 1), sleep * .98, this.inhale * .92, this.yawn * .96));
     const awake = 1 - clamp(sleep, 0, 1);
     const sx = clamp(1 + curious * .22 + excitement * .07 - this.expression * .20, .8, 1.25);
     const sy = clamp(1 + curious * .08 - this.expression * .06, .94, 1.08);
@@ -255,13 +259,34 @@ export class NaiwaRig {
       this.noseDrop = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12),
         new THREE.MeshStandardMaterial({ color: 0xc7ebd5, roughness: .19, transparent: true, opacity: .77, depthWrite: false }));
       this.noseDrop.name = 'NaiwaNoseDrop';
+      this.yawnMouth = new THREE.Group(); this.yawnMouth.name = 'NaiwaYawn';
+      const cavity = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24),
+        new THREE.MeshStandardMaterial({ color: 0x47251f, roughness: .92 }));
+      cavity.name = 'NaiwaYawnMouth'; cavity.scale.set(1, 1, .20);
+      const inside = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), pink);
+      inside.name = 'NaiwaYawnTongue'; inside.position.set(0, -.48, .16); inside.scale.set(.64, .30, .06);
+      this.yawnMouth.add(cavity, inside); this.detailRoot.add(this.yawnMouth);
+      cavity.raycast = inside.raycast = () => {};
       this.detailRoot.add(this.tongueTube.mesh, this.tongueTip, this.tongueMouth, this.noseDrop);
       // Cosmetic details cannot steal head-petting hits, including while hidden.
       for (const mesh of [this.tongueTube.mesh, this.tongueTip, this.tongueMouth, this.noseDrop]) mesh.raycast = () => {};
     }
     worldMatrix(this.detailRoot, new THREE.Matrix4());
+    const holding = input.leftMode === 'cup' || input.rightMode === 'cup';
+    const opening = holding ? 0 : this.yawn;
+    this.yawnMouth!.visible = opening > .015;
+    if (this.smile) this.smile.visible = !this.yawnMouth!.visible;
+    if (this.yawnMouth!.visible) {
+      const rotation = this.head.getWorldQuaternion(new THREE.Quaternion());
+      const scale = this.root.getWorldScale(new THREE.Vector3()).x;
+      this.yawnMouth!.position.copy(position(this.mouth)).add(new THREE.Vector3(0, -.035 * opening, .022).multiplyScalar(scale).applyQuaternion(rotation));
+      this.yawnMouth!.quaternion.copy(rotation);
+      // Starts as the narrow smile, rounds into an open mouth, and closes with
+      // the exhale. The inner tongue stays inside, separate from the key tongue.
+      this.yawnMouth!.scale.set(.15 - .05 * opening, .007 + .135 * opening, .10).multiplyScalar(scale);
+    }
     const blocked = this.sleeping > .1 || this.roll.tuck > .01 || input.stomp > .01 || input.leftMode === 'cup' || input.rightMode === 'cup';
-    const amount = !blocked && input.tongue && this.canTongueReach(input.tongue) ? clamp(input.tongueWeight, 0, 1) : 0;
+    const amount = !blocked && opening < .015 && input.tongue && this.canTongueReach(input.tongue) ? clamp(input.tongueWeight, 0, 1) : 0;
     // Engine already eases extension to the key; keep its contact timing exact.
     this.tongueAmount = amount > this.tongueAmount ? amount : Math.max(amount, this.tongueAmount * Math.exp(-30 * dt));
     if (input.tongue && amount > .001) this.tongueGoal.copy(input.tongue);
@@ -320,7 +345,7 @@ export class NaiwaRig {
     const scale = this.root.getWorldScale(new THREE.Vector3()).x;
     // Move the existing weighted clavicle, including the two rooted shoulder segments.
     // Local overrides reset before every mixer sample; the filtered intent never accumulates.
-    const base = position(arm.segments[0].bone);
+    const base = position(arm.segments[2].bone);
     const lift = ease((target.y - base.y + .15 * scale) / (.85 * scale));
     const reach = clamp((target.z - base.z - .45 * scale) / (1.5 * scale), -.25, 1);
     const response = 1 - Math.exp(-9 * dt);
@@ -348,20 +373,30 @@ export class NaiwaRig {
     const gripOffset = arm.grip.position.clone().multiplyScalar(scale).applyQuaternion(palmQ);
     const wrist = target.clone().sub(gripOffset);
     // Keep the shoulder tangent continuous and bend the elbow outward when raised.
-    // A straight shoulder-to-wave curve would compress twelve segments into a stub.
+    // A straight shoulder-to-wave curve would compress the soft arm into a stub.
     const startDirection = Y.clone().applyQuaternion(arm.segments[0].bone.getWorldQuaternion(new THREE.Quaternion())).normalize();
-    const c1 = shoulder.clone().addScaledVector(startDirection, (.48 + .14 * raised - .12 * stretchLift) * scale)
+    const c1 = shoulder.clone().addScaledVector(startDirection, (1.20 + .10 * raised - .12 * stretchLift) * scale)
       .add(new THREE.Vector3(side * .10 * arm.mode * scale, .08 * arm.mode * scale, 0));
     const c2 = wrist.clone().addScaledVector(direction, -(.38 + .36 * raised - .14 * stretchLift) * scale)
       .add(new THREE.Vector3(side * .04 * arm.mode * scale, 0, .30 * arm.cup * scale));
     const curve = new THREE.CubicBezierCurve3(shoulder, c1, c2, wrist);
     // Arc-length sampling avoids a visible short/long segment seam near the palm.
-    const points = curve.getSpacedPoints(arm.segments.length);
+    const totalLength = curve.getLength();
+    // Keep the two buried shoulder spans at their rest length. Distribute the
+    // remaining arc by bind length, so adjacent skin rings never bunch at arm03.
+    const rootLength = (arm.segments[0].length + arm.segments[1].length) * scale;
+    const freeLength = arm.segments.slice(2).reduce((sum, s) => sum + s.length, 0);
+    let distance = 0;
+    const points = [shoulder.clone()];
+    for (const [i, seg] of arm.segments.entries()) {
+      distance += i < 2 ? seg.length * scale : (totalLength - rootLength) * seg.length / freeLength;
+      points.push(curve.getPointAt(clamp(distance / totalLength, 0, 1)));
+    }
     const wristSegmentLength = points[points.length - 2].distanceTo(wrist);
     points[points.length - 2].copy(wrist).addScaledVector(direction, -wristSegmentLength);
     // Solve around the measured animated trunk, then relax along its surface.
     // The rooted shoulder and final wrist tangent remain fixed for a seamless join.
-    this.torso.route(points, side);
+    this.torso.route(points, side, 3);
     const tangents = arm.segments.map((_, i) => points[i + 1].clone().sub(points[i]).normalize());
     let transported = new THREE.Vector3(0, 0, 1);
     transported.addScaledVector(tangents[0], -transported.dot(tangents[0])).normalize();

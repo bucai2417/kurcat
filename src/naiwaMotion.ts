@@ -17,7 +17,8 @@ export function stretchMotion(age: number, side = 1) {
   const gather = smooth(0, .22, age) * (1 - smooth(.30, .65, age));
   const open = smooth(.40, 1.25, age) * (1 - smooth(2.5, 3.75, age));
   const settle = Math.sin((age - 2.65) * 5) * smooth(2.65, 2.9, age) * (1 - smooth(3.1, 3.8, age));
-  return { lift, gather, open, settle };
+  const yawn = smooth(.55, 1.45, age) * (1 - smooth(2.25, 3.35, age));
+  return { lift, gather, open, settle, yawn };
 }
 export function sniffMotion(age: number) {
   const drip = smooth(.30, 1.20, age) * (1 - smooth(1.85, 2.05, age));

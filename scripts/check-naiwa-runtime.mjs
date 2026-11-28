@@ -48,19 +48,33 @@ for (const [name,left,right,mode] of [
   end.copy(wp('finger201L')).sub(wp('handL')).normalize();
   assert.ok(direction.dot(end)>.97,name+' wrist tangent');
  }
+ // Skin at the shoulder must turn gradually rather than hinge at arm03.
+ for (const side of ['L', 'R']) {
+  const points = Array.from({length: 4}, (_, i) => wp('arm' + String(i + 1).padStart(2, '0') + side));
+  const tangents = points.slice(1).map((p, i) => p.clone().sub(points[i]).normalize());
+  for (let i = 1; i < tangents.length; i++)
+   assert.ok(tangents[i].angleTo(tangents[i - 1]) < Math.PI / 6, name + ' gradual shoulder bend ' + side);
+ }
  const check = clearance();
  assert.equal(check.buried, 0, name+' arm must stay outside the torso: '+JSON.stringify(check));
  if (process.argv.includes('--clearance')) console.log(name,check);
 }
-// Positive control: the old direct shoulder-to-key curve must be detected.
+// Positive control uses a reach across the belly. The normal desk curve already
+// clears it without routing; disabling collision there no longer proves anything.
+const control = {...contacts, left:v(-.4,.28,.63), right:wp('mouth').add(v(.3,-.18,.12)), rightMode:'cup'};
 const route = pet.liveRig.torso.route;
-pet.liveRig.torso.route = () => {};
-step(); const unprotected = clearance();
-pet.liveRig.torso.route = route;
-step(); const protectedPose = clearance();
-assert.ok(unprotected.buried > 0, 'surface probe must detect the original belly penetration');
-assert.equal(protectedPose.buried, 0, 'routing clears the actual belly skin');
+let unprotected;
+try {
+ pet.liveRig.torso.route = () => {};
+ for (let i=0;i<60;i++) step(base,control);
+ unprotected = clearance();
+} finally { pet.liveRig.torso.route = route; }
+for (let i=0;i<60;i++) step(base,control);
+const protectedPose = clearance();
+assert.ok(unprotected.buried > 0, 'surface probe detects an unprotected reach across the belly');
+assert.equal(protectedPose.buried, 0, 'routing clears the same actual belly skin');
 if (process.argv.includes('--clearance')) console.log({unprotected, protectedPose});
+for (let i=0;i<60;i++) step();
 const morph = name => { let result=0;gltf.scene.traverse(m=>{const i=m.morphTargetDictionary?.[name];if(i!==undefined) result=Math.max(result,m.morphTargetInfluences[i]);});return result; };
 assert.equal(morph('CheekPuff.L'),0,'neutral clip cannot inflate cheeks');
 for(let i=0;i<30;i++)step({...base,anger:1});

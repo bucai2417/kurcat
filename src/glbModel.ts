@@ -130,9 +130,10 @@ function isNaiwaRig(doc: any, clips: string[]): boolean {
     !child('pelvis','spine') || !child('spine','chest') || !descendant('chest','head') ||
     !child('head','mouth') || !child('head','headTouch')) return false;
   for (const side of ['L','R']) {
-    if (!descendant('chest','arm03'+side) || !child('pelvis','thigh'+side) ||
+    if (!bone('clavicle'+side) || !child('chest','clavicle'+side) || !child('clavicle'+side,'arm01'+side) ||
+      !child('pelvis','thigh'+side) ||
       !['thigh','shin','foot','finger201'].every(prefix => bone(prefix+side))) return false;
-    for (let i = 3; i <= 14; i++) {
+    for (let i = 1; i <= 14; i++) {
       const name = 'arm' + String(i).padStart(2,'0') + side;
       const next = i === 14 ? 'hand' + side : 'arm' + String(i+1).padStart(2,'0') + side;
       if (!bone(name) || !normal(name) || !child(name,next)) return false;
