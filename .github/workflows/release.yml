@@ -64,8 +64,36 @@ jobs:
       - name: Check public model catalog
         run: node scripts/build-model-catalog.mjs --check
 
-  build-windows:
+  # Each platform job uploads into the same draft release, and the last one to
+  # run wins on the body. Set the notes once here, before any upload starts, so
+  # the draft never shows an empty description.
+  release-notes:
     needs: validate-frontend
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attach the release notes to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="docs/RELEASE_${TAG#v}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Missing $notes; add the release notes before tagging."
+            exit 1
+          fi
+          # Creating the draft here also means platform jobs only add assets.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --draft --notes-file "$notes"
+          else
+            gh release create "$TAG" --draft --title "DIY-Cat ${TAG#v}" --notes-file "$notes"
+          fi
+
+  build-windows:
+    needs: [validate-frontend, release-notes]
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.macos_only || inputs.android_only || inputs.legacy_only)) }}
     runs-on: windows-latest
     steps:
@@ -145,7 +173,7 @@ jobs:
             DIY-Cat-*-windows-x64.exe
 
   build-macos:
-    needs: validate-frontend
+    needs: [validate-frontend, release-notes]
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.windows_only || inputs.android_only || inputs.legacy_only)) }}
     runs-on: macos-latest
     steps:
@@ -217,7 +245,7 @@ jobs:
             DIY-Cat-*-macos-universal.app.tar.gz
 
   build-linux:
-    needs: validate-frontend
+    needs: [validate-frontend, release-notes]
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.macos_only || inputs.windows_only || inputs.android_only || inputs.legacy_only)) }}
     strategy:
       fail-fast: false
@@ -333,7 +361,7 @@ jobs:
             DIY-Cat-*-linux-${{ matrix.arch }}.AppImage
 
   build-android:
-    needs: validate-frontend
+    needs: [validate-frontend, release-notes]
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows_only || inputs.linux_only || inputs.macos_only || inputs.legacy_only)) }}
     runs-on: ubuntu-latest
     steps:
@@ -410,7 +438,7 @@ jobs:
             DIY-Cat-*-android.apk.sha256
 
   build-windows-legacy:
-    needs: validate-frontend
+    needs: [validate-frontend, release-notes]
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows_only || inputs.linux_only || inputs.macos_only || inputs.android_only)) }}
     runs-on: windows-2022
     steps:
