@@ -19,6 +19,19 @@ export interface NaiwaContacts {
 interface Segment { bone: THREE.Bone; correction: THREE.Quaternion; length: number }
 interface Arm { shoulder: THREE.Bone; lift: number; reach: number; segments: Segment[]; hand: Segment; grip: THREE.Object3D; fingers: Array<{ bone: THREE.Bone; axis: THREE.Vector3 }>; twist: number; mode: number; cup: number; curl: number }
 const Y = new THREE.Vector3(0, 1, 0);
+/** Seconds between trunk-envelope resamples. ~3 frames at 60 FPS. */
+const TORSO_INTERVAL = 0.05;
+// Scratch objects for the per-frame arm solve. It runs for one arm at a time,
+// so reuse is safe and keeps the hot path free of allocations and GC churn.
+const _dir = new THREE.Vector3(), _normal = new THREE.Vector3(), _gripOffset = new THREE.Vector3();
+const _wrist = new THREE.Vector3(), _c1 = new THREE.Vector3(), _c2 = new THREE.Vector3();
+const _startDir = new THREE.Vector3(), _shoulder = new THREE.Vector3(), _scratch = new THREE.Vector3();
+const _transported = new THREE.Vector3(), _desired = new THREE.Vector3(), _cross = new THREE.Vector3();
+const _quat = new THREE.Quaternion(), _quatB = new THREE.Quaternion(), _scale = new THREE.Vector3();
+const _palmQ = new THREE.Quaternion();
+const _mat = new THREE.Matrix4(), _matB = new THREE.Matrix4(), _local = new THREE.Matrix4(), _rot = new THREE.Matrix4();
+const _curve = new THREE.CubicBezierCurve3(new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3());
+const _tangents: THREE.Vector3[] = [], _normals: THREE.Vector3[] = [], _points: THREE.Vector3[] = [];
 const clamp = THREE.MathUtils.clamp;
 const ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const position = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
@@ -29,6 +42,17 @@ function frame(direction: THREE.Vector3, normal: THREE.Vector3): THREE.Quaternio
   if (z.lengthSq() < 1e-8) z.set(1, 0, 0).addScaledVector(y, -y.x);
   z.normalize();
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z).normalize(), y, z));
+}
+/** Allocation-free variant of frame(); writes into the caller's quaternion. */
+const _fy = new THREE.Vector3(), _fz = new THREE.Vector3(), _fx = new THREE.Vector3(), _fm = new THREE.Matrix4();
+function frameInto(direction: THREE.Vector3, normal: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const y = _fy.copy(direction).normalize();
+  const z = _fz.copy(normal).addScaledVector(y, -normal.dot(y));
+  if (z.lengthSq() < 1e-8) z.set(0, 0, 1).addScaledVector(y, -y.z);
+  if (z.lengthSq() < 1e-8) z.set(1, 0, 0).addScaledVector(y, -y.x);
+  z.normalize();
+  const x = _fx.copy(y).cross(z).normalize();
+  return out.setFromRotationMatrix(_fm.makeBasis(x, y, z));
 }
 /** Sets an exact global bone matrix; avoids inherited nonuniform-scale wrist shear. */
 function worldMatrix(bone: THREE.Object3D, matrix: THREE.Matrix4): void {
@@ -66,6 +90,8 @@ export class NaiwaRig {
   private drink = drinkMotion();
   private tongueAmount = 0;
   private tongueGoal = new THREE.Vector3();
+  private torsoClock = TORSO_INTERVAL;
+  private torsoPose = { stretch: 0, roll: 0, mode: '' };
   private pupils: Array<{ mesh: THREE.Mesh; positions: Float32Array; normals: Float32Array; center: THREE.Vector3 }> = [];
   readonly head: THREE.Bone;
   readonly mouth: THREE.Object3D;
@@ -239,7 +265,13 @@ export class NaiwaRig {
     }
   }
   contacts(dt: number, input: NaiwaContacts): void {
-    this.torso.update();
+    // The trunk envelope changes slowly; resampling ~2400 skinned vertices every
+    // frame costs more than the arms it guides. Refresh on a fixed cadence, and
+    // immediately whenever an arm changes mode or a large pose change could let
+    // it sink into the body.
+    this.torsoClock += dt;
+    const urgent = this.torsoUrgent(input);
+    if (urgent || this.torsoClock >= TORSO_INTERVAL) { this.torsoClock = 0; this.torso.update(); }
     this.solveArm(this.arms[0], input.left, input.leftMode, dt, -1);
     this.solveArm(this.arms[1], input.right, input.rightMode, dt, 1);
     // Feet stay available for grounded tantrums and alternating roll kicks.
@@ -251,6 +283,17 @@ export class NaiwaRig {
       if (kick > .001 || input.stomp > .001) this.solveLeg(side, home);
     }
     this.updateDetails(dt, input);
+  }
+  /** Large deformations reshape the trunk faster than the resample cadence. */
+  private torsoUrgent(input: NaiwaContacts): boolean {
+    const stretch = this.stretch.open + this.stretch.gather, roll = this.roll.tuck;
+    const prev = this.torsoPose;
+    // Arm mode drives how far the trunk must deflect; re-measure the moment it
+    // changes so a cup or wave reach never uses a stale envelope.
+    const mode = input.leftMode + input.rightMode;
+    const moved = Math.abs(stretch - prev.stretch) > .02 || Math.abs(roll - prev.roll) > .02 || mode !== prev.mode;
+    prev.stretch = stretch; prev.roll = roll; prev.mode = mode;
+    return moved;
   }
   private updateDetails(dt: number, input: NaiwaContacts): void {
     // Allocate only after the actor's once-only seated normalization.
@@ -377,19 +420,23 @@ export class NaiwaRig {
     // palm is more upright, keeping its wrist in front of Naiwa's rounded chest.
     const raised = clamp(arm.mode - .55 * arm.cup, 0, 1);
     const stretchLift = side < 0 ? this.stretch.left : this.stretch.right;
-    const direction = new THREE.Vector3(side * (.09 + .48 * arm.mode - .8 * raised), .72 * arm.mode + .35 * arm.cup, (1 - .53 * arm.mode) * (1 - .8 * arm.cup)).normalize();
-    const normal = new THREE.Vector3(0, -(1 - arm.mode), arm.mode).normalize();
-    const palmQ = frame(direction, normal).multiply(arm.hand.correction);
-    const gripOffset = arm.grip.position.clone().multiplyScalar(scale).applyQuaternion(palmQ);
-    const wrist = target.clone().sub(gripOffset);
+    const direction = _dir.set(side * (.09 + .48 * arm.mode - .8 * raised), .72 * arm.mode + .35 * arm.cup, (1 - .53 * arm.mode) * (1 - .8 * arm.cup)).normalize();
+    const normal = _normal.set(0, -(1 - arm.mode), arm.mode).normalize();
+    const palmQ = frameInto(direction, normal, _palmQ).multiply(arm.hand.correction);
+    const gripOffset = _gripOffset.copy(arm.grip.position).multiplyScalar(scale).applyQuaternion(palmQ);
+    const wrist = _wrist.copy(target).sub(gripOffset);
     // Keep the shoulder tangent continuous and bend the elbow outward when raised.
     // A straight shoulder-to-wave curve would compress the soft arm into a stub.
-    const startDirection = Y.clone().applyQuaternion(arm.segments[0].bone.getWorldQuaternion(new THREE.Quaternion())).normalize();
-    const c1 = shoulder.clone().addScaledVector(startDirection, (1.20 + .10 * raised - .12 * stretchLift) * scale)
-      .add(new THREE.Vector3(side * .10 * arm.mode * scale, .08 * arm.mode * scale, 0));
-    const c2 = wrist.clone().addScaledVector(direction, -(.38 + .36 * raised - .14 * stretchLift) * scale)
-      .add(new THREE.Vector3(side * .04 * arm.mode * scale, 0, .30 * arm.cup * scale));
-    const curve = new THREE.CubicBezierCurve3(shoulder, c1, c2, wrist);
+    const startDirection = _startDir.copy(Y).applyQuaternion(arm.segments[0].bone.getWorldQuaternion(_quatB)).normalize();
+    const c1 = _c1.copy(shoulder).addScaledVector(startDirection, (1.20 + .10 * raised - .12 * stretchLift) * scale)
+      .add(_scratch.set(side * .10 * arm.mode * scale, .08 * arm.mode * scale, 0));
+    const c2 = _c2.copy(wrist).addScaledVector(direction, -(.38 + .36 * raised - .14 * stretchLift) * scale)
+      .add(_scratch.set(side * .04 * arm.mode * scale, 0, .30 * arm.cup * scale));
+    _curve.v0.copy(shoulder); _curve.v1.copy(c1); _curve.v2.copy(c2); _curve.v3.copy(wrist);
+    // The reused curve keeps its arc-length table, which would otherwise describe
+    // the previous frame's shape and misplace every sampled joint.
+    _curve.updateArcLengths();
+    const curve = _curve;
     // Arc-length sampling avoids a visible short/long segment seam near the palm.
     const totalLength = curve.getLength();
     // Keep the two buried shoulder spans at their rest length. Distribute the
@@ -397,43 +444,54 @@ export class NaiwaRig {
     const rootLength = (arm.segments[0].length + arm.segments[1].length) * scale;
     const freeLength = arm.segments.slice(2).reduce((sum, s) => sum + s.length, 0);
     let distance = 0;
-    const points = [shoulder.clone()];
+    const points = _points;
+    while (points.length < arm.segments.length + 1) points.push(new THREE.Vector3());
+    points.length = arm.segments.length + 1;
+    points[0].copy(shoulder);
     for (const [i, seg] of arm.segments.entries()) {
       distance += i < 2 ? seg.length * scale : (totalLength - rootLength) * seg.length / freeLength;
-      points.push(curve.getPointAt(clamp(distance / totalLength, 0, 1)));
+      curve.getPointAt(clamp(distance / totalLength, 0, 1), points[i + 1]);
     }
     const wristSegmentLength = points[points.length - 2].distanceTo(wrist);
     points[points.length - 2].copy(wrist).addScaledVector(direction, -wristSegmentLength);
     // Solve around the measured animated trunk, then relax along its surface.
     // The rooted shoulder and final wrist tangent remain fixed for a seamless join.
     this.torso.route(points, side, 3);
-    const tangents = arm.segments.map((_, i) => points[i + 1].clone().sub(points[i]).normalize());
-    let transported = new THREE.Vector3(0, 0, 1);
+    const tangents = _tangents;
+    while (tangents.length < arm.segments.length) tangents.push(new THREE.Vector3());
+    tangents.length = arm.segments.length;
+    for (let i = 0; i < arm.segments.length; i++) tangents[i].copy(points[i + 1]).sub(points[i]).normalize();
+    const transported = _transported.set(0, 0, 1);
     transported.addScaledVector(tangents[0], -transported.dot(tangents[0])).normalize();
-    const normals = [transported.clone()];
+    const normals = _normals;
+    while (normals.length < arm.segments.length) normals.push(new THREE.Vector3());
+    normals.length = arm.segments.length;
+    normals[0].copy(transported);
     for (let i = 1; i < tangents.length; i++) {
-      transported.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(tangents[i - 1], tangents[i]));
-      normals.push(transported.clone());
+      transported.applyQuaternion(_quat.setFromUnitVectors(tangents[i - 1], tangents[i]));
+      normals[i].copy(transported);
     }
     const end = tangents[tangents.length - 1];
-    const desired = normal.clone().addScaledVector(end, -normal.dot(end)).normalize();
-    let twist = Math.atan2(end.dot(transported.clone().cross(desired)), transported.dot(desired));
+    const desired = _desired.copy(normal).addScaledVector(end, -normal.dot(end)).normalize();
+    let twist = Math.atan2(end.dot(_cross.copy(transported).cross(desired)), transported.dot(desired));
     while (twist - arm.twist > Math.PI) twist -= Math.PI * 2;
     while (twist - arm.twist < -Math.PI) twist += Math.PI * 2;
     arm.twist = twist;
     for (let i = 0; i < arm.segments.length; i++) {
       const seg = arm.segments[i];
-      const n = normals[i].applyAxisAngle(tangents[i], twist * ease(i / (arm.segments.length - 1)));
-      const q = frame(tangents[i], n).multiply(seg.correction);
+      const n = _scratch.copy(normals[i]).applyAxisAngle(tangents[i], twist * ease(i / (arm.segments.length - 1)));
+      const q = frameInto(tangents[i], n, _quat).multiply(seg.correction);
       const length = points[i].distanceTo(points[i + 1]);
-      worldMatrix(seg.bone, new THREE.Matrix4().compose(points[i], q, new THREE.Vector3(scale, length / seg.length, scale)));
+      _scale.set(scale, length / seg.length, scale);
+      worldMatrix(seg.bone, _mat.compose(points[i], q, _scale));
     }
-    worldMatrix(arm.hand.bone, new THREE.Matrix4().compose(wrist, palmQ, new THREE.Vector3(scale, scale, scale)));
+    _scale.set(scale, scale, scale);
+    worldMatrix(arm.hand.bone, _mat.compose(wrist, palmQ, _scale));
     arm.curl += ((mode === 'cup' ? .35 : 0) - arm.curl) * (1 - Math.exp(-14 * dt));
     for (const [i, { bone, axis }] of arm.fingers.entries()) {
       const angle = arm.curl + (mode === 'wave' ? .06 * Math.sin(this.time * 5 - i * .6) * arm.mode : 0);
-      const local = bone.matrix.clone().multiply(new THREE.Matrix4().makeRotationAxis(axis, angle));
-      worldMatrix(bone, bone.parent!.matrixWorld.clone().multiply(local));
+      const local = _local.copy(bone.matrix).multiply(_rot.makeRotationAxis(axis, angle));
+      worldMatrix(bone, _matB.copy(bone.parent!.matrixWorld).multiply(local));
     }
   }
   private solveLeg(side: 'L' | 'R', contact: THREE.Vector3): void {

@@ -291,10 +291,15 @@ body.shape_key_add(name='Basis')
 for name in ['CheekPuff.L','CheekPuff.R']:
     body.shape_key_add(name=name)
 key=body.shape_key_add(name='Breathe')
+# Breathing swells the chest front-to-back only. It must never push the muzzle
+# sideways: a radial x term there reads as puffed cheeks, which this model
+# deliberately does not have. The falloff stops below the head so the mouth
+# corners and jaw stay completely still.
 for v in body.data.vertices:
-    x,y,z=v.co;w=math.exp(-((z-1.5)/.58)**2)*(1-smooth(.65,.82,abs(x)))
-    key.data[v.index].co.y+=y*.018*w
-    key.data[v.index].co.x+=x*.009*w
+    x,y,z=v.co
+    w=math.exp(-((z-1.15)/.48)**2)*(1-smooth(2.05,2.35,z))
+    key.data[v.index].co.y+=y*.016*w
+    key.data[v.index].co.z+=z*.004*w
 
 def bind(ob,bonename):
     ob.parent=rig

@@ -47,7 +47,7 @@
         ],
         "behaviorContract": "cat-v1",
         "glb": {
-          "sha256": "dc08cd94be92d7abdc8e7ded54ba086dc33f01fea5639b9a886eb54c8c8e9f5c",
+          "sha256": "29b162bebcc55a357ead8faaec3a486e8e2f02408c2a332f572c52b67e2ac706",
           "animations": {
             "idle": "idle",
             "typing": "typing",

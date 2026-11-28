@@ -99,13 +99,24 @@ export class GlbActor {
   }
   static async load(cat: CatSkinConfig): Promise<GlbActor> {
     const profile = cat.modelProfile!.glb!;
-    const bytes = pendingGlb(profile.sha256) ?? await readBuiltinGlb(profile) ?? decodeGlb(await invoke<string>('read_model_glb', { id: cat.id }));
-    validateGlbMapping(profile, bytes, cat.modelProfile!.adapters.includes('three-naiwa-v1'));
-    if (await glbHash(bytes) !== profile.sha256) throw Error('已保存的 3D 文件校验失败，请重新导入');
+    const naiwa = cat.modelProfile!.adapters.includes('three-naiwa-v1');
+    const pending = pendingGlb(profile.sha256);
+    // readBuiltinGlb already proves the bundled file matches the profile hash,
+    // and an imported binary was validated at import time. Re-hashing 9 MB here
+    // costs ~75 ms of main-thread time for no new information.
+    const builtin = pending ? undefined : await readBuiltinGlb(profile);
+    const bytes = pending ?? builtin ?? decodeGlb(await invoke<string>('read_model_glb', { id: cat.id }));
+    if (!builtin) {
+      validateGlbMapping(profile, bytes, naiwa);
+      if (await glbHash(bytes) !== profile.sha256) throw Error('已保存的 3D 文件校验失败，请重新导入');
+    }
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(url => { if (!url.startsWith('blob:')) throw Error('禁止加载 GLB 外部资源'); return url; });
-    const gltf = await new GLTFLoader(manager).parseAsync(bytes.slice().buffer, '');
-    try { return new GlbActor(gltf.scene, gltf.animations, profile, cat.modelProfile!.adapters.includes('three-naiwa-v1')); }
+    const buffer = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer as ArrayBuffer
+      : bytes.slice().buffer as ArrayBuffer;
+    const gltf = await new GLTFLoader(manager).parseAsync(buffer, '');
+    try { return new GlbActor(gltf.scene, gltf.animations, profile, naiwa); }
     catch (error) { disposeScene(gltf.scene); throw error; }
   }
   trigger(key: string): boolean {

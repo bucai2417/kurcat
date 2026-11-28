@@ -103,7 +103,7 @@
       "description": "内置奶蛙，支持 2D 与 3D 切换，无需导入。3D 使用连续软臂、肩胸联动和腹部避让，支持键鼠与道具交互、视线跟随、舌头按键、招手、伸懒腰、打滚及坐姿打盹。",
       "revision": 4,
       "glb": {
-        "sha256": "dc08cd94be92d7abdc8e7ded54ba086dc33f01fea5639b9a886eb54c8c8e9f5c",
+        "sha256": "29b162bebcc55a357ead8faaec3a486e8e2f02408c2a332f572c52b67e2ac706",
         "animations": {
           "idle": "idle",
           "typing": "typing",
