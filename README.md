@@ -1,14 +1,24 @@
 # 🐈‍⬛ DIY-Cat
 
-> **当前版本：1.0.0** · [项目仓库](https://github.com/bucai2417/kurcat) · [下载与发布记录](https://github.com/bucai2417/kurcat/releases) · [GitHub Actions 构建](#github-actions-build)
+本项目修改自https://github.com/qianyiai/kurocat的5.11版本
+
+> **当前版本：1.0.1** · [项目仓库](https://github.com/bucai2417/kurcat) · [下载与发布记录](https://github.com/bucai2417/kurcat/releases) · [GitHub Actions 构建](#github-actions-build)
 
 轻量级 **Windows（Win10/11；Win7/8.1 实验包）/ macOS（10.15+ Apple Silicon & Intel）/ Linux（银河麒麟 KylinOS / Ubuntu / UOS）** 透明置顶桌面打字猫咪伴侣（开箱自带 **7 款猫咪皮肤 + 🐸 奶蛙 + 🐳 大肥鱼（鲸鱼娘）**：经典小黑猫、暖奶茶布偶猫、大橘猫、三花猫、奶牛猫、暹罗猫、奶猫、奶蛙、大肥鱼，支持**输密码自动闭眼/捂眼防偷窥**，并原生内置 **MCP 协议服务端**，支持用 AI 一句话定制或新增更多你自己的猫咪！），基于 **Tauri v2（Rust 全局原生钩子 + 内置 MCP 引擎 + HTML5 Canvas 2D + Three.js 3D）** 打造。桌面版支持透明窗口与全局键鼠监听；系统运行库要求以对应平台构建产物为准。
 
-DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，版本从 **1.0.0** 开始。程序检查更新和下载安装均使用 `bucai2417/kurcat` 的正式 Releases，仅识别 `DIY-Cat-` 开头的发布包，不把旧 KuroCat 4.x / 5.x 版本当成更新。已有设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型格式保留兼容。
+DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，版本从 **1.0.0** 开始，当前为 **1.0.1**。程序检查更新和下载安装均使用 `bucai2417/kurcat` 的正式 Releases，仅识别 `DIY-Cat-` 开头的发布包，不把旧 KuroCat 4.x / 5.x 版本当成更新。已有设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型格式保留兼容。
+
+## 1.0.1 更新
+
+1.0.1 让 3D 奶蛙开箱可用，并修复 1.0.0 中内置 GLB 未被打包的问题。完整说明见 [1.0.1 发布文档](docs/RELEASE_1.0.1.md)。
+
+- **内置 3D 奶蛙**：模型随应用分发，模型库选「奶蛙」切到 3D 即可，无需导入或联网。此前版本构建时漏掉 `.glb` 资源，3D 模式加载失败后会静默回退 2D。
+- **运行时提速**：手臂求解与躯干包络改用复用缓存，单帧开销降低约六成；内置模型不再每次加载重复校验整份 GLB。
+- **资产修正**：停用旧鼓腮形态键与动画，呼吸改为胸腔前后起伏，嘴巴两侧不再被撑开。
 
 ## 未发布更新（Unreleased）
 
-以下变更属于当前源码分支，安装包请以 GitHub Actions 和 Releases 实际产物为准；不改变已发布的 1.0.0 标签。
+以下变更属于当前源码分支，安装包请以 GitHub Actions 和 Releases 实际产物为准；不改变已发布的 1.0.1 标签。
 
 - **奶蛙与奶猫内置**：奶猫沿用猫咪 2D / 3D 骨架；奶蛙同一条目提供 2D / 3D，模型库选“奶蛙”后切换模式即可使用，无需导入或联网。2D 使用参考图拆分素材；3D 使用随应用分发的连续蒙皮 GLB。普通键鼠均由手完成，原尾巴按键在 2D 改用脚、3D 改用伸缩舌头。
 - **2D 奶蛙连续手部与嘴边鼓腮**：奶蛙的手臂、掌心和三指连成一层皮肤，掌心沿伸手方向自然转动，点鼠标时指尖轻触上缘，拿道具时收拢；伸缩和回弹不改变接触点。生气时只在嘴巴两侧小幅鼓腮，搭配斜压眼皮、收紧嘴型与轻微泛红；安抚后逐渐回落。
@@ -42,7 +52,7 @@ DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，
 
 ## 🎬 上游历史演示
 
-以下链接与图片展示上游 KuroCat，供了解原始外观；不代表 DIY-Cat 1.0.0 的全部功能。
+以下链接与图片展示上游 KuroCat，供了解原始外观；不代表 DIY-Cat 当前版本的全部功能。
 
 <table>
   <tr>
@@ -76,12 +86,12 @@ DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
-| Windows x64 | `DIY-Cat-1.0.0-x64-setup.exe` | 安装版 |
-| Windows x64 | `DIY-Cat-1.0.0-x64-portable.zip` / `DIY-Cat-1.0.0-windows-x64.exe` | 便携版；独立 exe 也供程序内更新下载 |
-| macOS Universal | `DIY-Cat-v1.0.0-macos-universal.dmg` | 将 DIY-Cat.app 拖入“应用程序” |
-| Linux amd64 / arm64 | `DIY-Cat-v1.0.0-linux-<arch>.deb` / `.AppImage` | 按系统架构选择；AppImage 为尽力构建 |
-| Android 8.0+ | `DIY-Cat-1.0.0-android.apk` | 签名 APK，2D 悬浮宠物；[安装与权限](docs/ANDROID.md) |
-| Windows 7 SP1 / 8.1 x64（实验） | `DIY-Cat-1.0.0-win7-x64-experimental.zip` | 需旧版 WebView2 与系统补丁；[限制与排查](docs/LEGACY_WINDOWS.md) |
+| Windows x64 | `DIY-Cat-1.0.1-x64-setup.exe` | 安装版 |
+| Windows x64 | `DIY-Cat-1.0.1-x64-portable.zip` / `DIY-Cat-1.0.1-windows-x64.exe` | 便携版；独立 exe 也供程序内更新下载 |
+| macOS Universal | `DIY-Cat-v1.0.1-macos-universal.dmg` | 将 DIY-Cat.app 拖入“应用程序” |
+| Linux amd64 / arm64 | `DIY-Cat-v1.0.1-linux-<arch>.deb` / `.AppImage` | 按系统架构选择；AppImage 为尽力构建 |
+| Android 8.0+ | `DIY-Cat-1.0.1-android.apk` | 签名 APK，2D 悬浮宠物；[安装与权限](docs/ANDROID.md) |
+| Windows 7 SP1 / 8.1 x64（实验） | `DIY-Cat-1.0.1-win7-x64-experimental.zip` | 需旧版 WebView2 与系统补丁；[限制与排查](docs/LEGACY_WINDOWS.md) |
 
 上表为标签构建的命名约定，以 Release 实际附件为准。常规 Windows 包面向 Win10/11；实验包通过编译不等于已验证旧系统运行兼容性。Android 当前提供 2D 悬浮宠物，不包含桌面版 3D、模型商城和 MCP。
 
@@ -92,7 +102,7 @@ macOS 首次运行需在“系统设置 → 隐私与安全性”中为 **DIY-Ca
 <a id="github-actions-build"></a>
 ## ☁️ 使用 GitHub Actions 构建
 
-本地无需安装构建依赖。在仓库 **Actions → Build Cross-Platform Release → Run workflow** 选择目标分支；只测试 Windows 时勾选 `windows_only`，或选择 `android_only`、`legacy_only`、`macos_only`、`linux_only`，平台筛选项最多选择一个。全部不选则构建所有平台。可填写 `release_tag: v1.0.0` 作为文件名标签。
+本地无需安装构建依赖。在仓库 **Actions → Build Cross-Platform Release → Run workflow** 选择目标分支；只测试 Windows 时勾选 `windows_only`，或选择 `android_only`、`legacy_only`、`macos_only`、`linux_only`，平台筛选项最多选择一个。全部不选则构建所有平台。可填写 `release_tag: v1.0.1` 作为文件名标签。
 
 工作流先检查 TypeScript、互动回归、模型和键鼠资源目录，再在 GitHub runner 安装依赖、执行 Rust 测试并打包。运行成功后，从该次运行的 **Artifacts** 下载相应平台产物。普通代码推送不会触发二进制构建。
 
