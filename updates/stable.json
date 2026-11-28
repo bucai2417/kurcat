@@ -1,5 +1,87 @@
 [
   {
+    "tag_name": "v1.0.1",
+    "html_url": "https://github.com/bucai2417/kurcat/releases/tag/v1.0.1",
+    "body": "# DIY-Cat 1.0.1\r\n\r\n后续随缘更新吧，大家可以自己DIY\r\n\r\nDIY-Cat-1.0.1-windows-x64.exe直接启动无需安装\r\n\r\nDIY-Cat 1.0.1 把奶蛙的 3D 形态做成开箱可用：内置连续蒙皮模型随安装包分发，无需导入或联网。同时修复了 1.0.0 遗留的构建问题——内置 GLB 之前没有被真正打包进安装包。\r\n\r\n## 更新内容\r\n\r\n### 🐸 3D 奶蛙内置\r\n\r\n- **开箱即用**：模型库选「奶蛙」后切到 3D 即可，模型随应用分发，不依赖网络。修复了 1.0.0 中内置 GLB 未被打包、3D 模式加载失败后静默回退 2D 的问题。\r\n- **复用猫咪交互引擎**：`three-naiwa-v1` 接入键盘、鼠标、道具、连续输入情绪、睡眠与小动作控制。双手跟随真实接触点，软臂末端沿掌心方向衔接并分散扭转；肩根至手腕沿同一条连续曲线弯曲，随抬手、前伸变化，胸部同步配合。\r\n- **视线与表情**：眼睛先看向鼠标、头部随后平滑转向，瞳孔随好奇、兴奋和生气变化。生气由眼皮和嘴型表达，所有情绪下都禁用鼓腮。\r\n- **五种道具**：饮用时配合杯口或吸管张嘴并轻微吞咽；汽水放杯后张圆嘴打嗝、嘴边冒泡，输入可结束回味。五种道具有不同回味。\r\n- **专属动作**：伸缩舌头接替原尾巴按键、脚跺地、无声吸鼻涕、检查手掌；招手带动肩胸、头部和手指；打滚按侧倒、抱手、交替蹬腿、撑起坐稳衔接；坐着打盹会闭眼流口水。\r\n- **伸懒腰**：按收身、左右错峰抬臂、开胸张嘴打哈欠、闭嘴回落衔接，哈欠同步闭眼、轻微仰头；输入打断时渐闭嘴并平滑回桌。\r\n\r\n### ⚡ 3D 运行时提速\r\n\r\n- **单帧开销降低约六成**：手臂求解与躯干包络改用复用缓存对象，躯干包络按固定节拍刷新并在手臂模式或大幅姿态变化时立即重算。实测单帧从 2.94 ms 降到 1.27 ms。\r\n- **加载更快**：内置模型只按内容签名校验一次，切换模型不再重复计算整份 GLB 的哈希；独占缓冲区时省去一次全量拷贝。\r\n\r\n### 🔧 模型资产修正\r\n\r\n- 停用旧鼓腮形态键与动画轨道，`CheekPuff.L / R` 目标顶点与基础网格相同，名称保留用于旧模型识别。\r\n- 呼吸形变改为胸腔前后起伏，权重在头部以下截止，嘴巴两侧不再被撑开。\r\n- 肩胸联动、手腕形变与伸懒腰哈欠时序调整。\r\n\r\n### 📦 其他\r\n\r\n- 模型目录往返校验不再丢失 GLB 资源字段。\r\n- 加固更新检查与资源枚举校验。\r\n\r\n## 下载选择\r\n\r\n| 系统 | 文件 | 说明 |\r\n| --- | --- | --- |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.1-x64-setup.exe` | 安装版 |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.1-x64-portable.zip` / `DIY-Cat-1.0.1-windows-x64.exe` | 便携版 |\r\n| macOS Intel / Apple Silicon | `DIY-Cat-v1.0.1-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |\r\n| Linux amd64 / arm64 | `DIY-Cat-v1.0.1-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |\r\n| Android 8.0+ | `DIY-Cat-1.0.1-android.apk` | 2D 悬浮宠物，另附 SHA-256 |\r\n| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.0.1-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |\r\n\r\n## 使用方法\r\n\r\n1. 安装或解压对应平台的文件后启动。macOS 首次运行按系统提示授予辅助功能与输入监控权限；Android 需允许显示在其他应用上层。\r\n2. 右键宠物打开设置 → 模型库，选择「宠物」后选「奶蛙」，再切到 3D 模式。内置模型无需下载。\r\n3. 从宠物或道具处按住拖动可移动窗口，原地点击道具触发使用。锁定鼠标穿透后按住 Alt 可临时操作宠物。\r\n4. 在音效设置中分别控制呼噜、键盘、鼠标声音，并选择轴体音色。\r\n\r\n## 从 1.0.0 升级\r\n\r\n直接覆盖安装即可。设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型包格式保持兼容，无需重新制作模型包。\r\n\r\n如果你在 1.0.0 中手动导入过奶蛙 3D 模型副本，可以删除该副本——1.0.1 已内置，选「奶蛙」的 3D 模式即可。\r\n\r\n## 制作与发布教程\r\n\r\n- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/RESOURCE_AUTHORING.md)\r\n- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/model-packs.md)\r\n- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.0.1/model-store/README.md)\r\n- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/ANDROID.md)\r\n- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/LEGACY_WINDOWS.md)\r\n\r\n## 当前范围与验证说明\r\n\r\n- 3D 奶蛙仍需完整骨架签名校验；通用 `three-glb-v1` 仅播放映射片段，不具备道具抓握。尚不支持 VRM / Live2D 和任意骨架自动重定向。\r\n- 奶蛙的趴睡姿态尚未制作。\r\n- 「多模型」指模型库保存和切换，桌面当前显示一只宠物。\r\n- Android 当前仅提供 2D 悬浮宠物，不含桌面版 3D、模型商城和 MCP。\r\n- Win7 / 8.1 包使用专用 Rust 目标和旧系统透明呈现路径，需兼容的 WebView2 109 与系统运行库；**通过编译不代表已完成旧系统真机兼容测试**。\r\n- 本次使用 GitHub Actions 编译；自动检查涵盖 TypeScript、资源与模型协议、行为测试及平台构建。尚未完成各目标系统的交互实测，欢迎在 Issues 提供系统版本和复现步骤。\r\n",
+    "published_at": "2026-11-28T18:49:09Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "DIY-Cat-1.0.1-android.apk",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-android.apk",
+        "size": 5426697,
+        "digest": "sha256:46af14b81a4c282245291757fe7a28a992aa41b4877d94f948023055afa2ec01"
+      },
+      {
+        "name": "DIY-Cat-1.0.1-android.apk.sha256",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-android.apk.sha256",
+        "size": 92,
+        "digest": "sha256:e36e3a6704e4dc0c3ff4be3f3027355cea2f9a67d5d5f467733bad99bf78c251"
+      },
+      {
+        "name": "DIY-Cat-1.0.1-win7-x64-experimental.zip",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-win7-x64-experimental.zip",
+        "size": 13251162,
+        "digest": "sha256:08a73018b1a7eea00384d95a92e138c1b29d502b2b0eb2af9de9698b75c6bdb9"
+      },
+      {
+        "name": "DIY-Cat-1.0.1-windows-x64.exe",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-windows-x64.exe",
+        "size": 19924992,
+        "digest": "sha256:b97a2b250f42878814513c82ac3479a09dffac156bc52c8db601886e050afc71"
+      },
+      {
+        "name": "DIY-Cat-1.0.1-x64-portable.zip",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-x64-portable.zip",
+        "size": 13377280,
+        "digest": "sha256:4c1cf92690e9525fb3691dcf2a470b79b2c2904c61525675543e861c5271b526"
+      },
+      {
+        "name": "DIY-Cat-1.0.1-x64-setup.exe",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-1.0.1-x64-setup.exe",
+        "size": 12043455,
+        "digest": "sha256:ab6061f0ebd094420300862b6734c43daa025a45dca4b9317980e11726d6ef8e"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-linux-amd64.AppImage",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-linux-amd64.AppImage",
+        "size": 91912696,
+        "digest": "sha256:b7fae02676c3f3695e1ce58ee79d2addf6a81b7188538fff9a41f2eab382a31d"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-linux-amd64.deb",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-linux-amd64.deb",
+        "size": 13456492,
+        "digest": "sha256:d962a63337ad41f5c2b080e89f025d2226d71fd336b6c40121fc1f23c74ab16f"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-linux-arm64.AppImage",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-linux-arm64.AppImage",
+        "size": 89999880,
+        "digest": "sha256:09d6cb6b49d28d134b021c1e605a175959bc3718db73bdd3f549658c293ac91d"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-linux-arm64.deb",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-linux-arm64.deb",
+        "size": 13402526,
+        "digest": "sha256:628e90fc944b365677516625504de40ddd64167b2a99ffdc713f09a46d9d2cd4"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-macos-universal.app.tar.gz",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-macos-universal.app.tar.gz",
+        "size": 27598735,
+        "digest": "sha256:8575e1b14b996b6989b6527d2ad61a731ea65e8b2ff538d8bf98a671ebb3eb02"
+      },
+      {
+        "name": "DIY-Cat-v1.0.1-macos-universal.dmg",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.1/DIY-Cat-v1.0.1-macos-universal.dmg",
+        "size": 28207199,
+        "digest": "sha256:69ceac607af7d0c8206908848d4cb15251739b727dcd352bdff3a9e3cb042643"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.0.0",
     "html_url": "https://github.com/bucai2417/kurcat/releases/tag/v1.0.0",
     "body": "# DIY-Cat 1.0.0\n\nDIY-Cat 在 KuroCat 的基础上继续开发，首次正式发布使用 1.0.0 版本号。应用名称、检查更新与下载安装来源已切换到 [bucai2417/kurcat](https://github.com/bucai2417/kurcat)。保留原设置目录、MCP 服务 ID 和宠物包格式，方便迁移已有配置。\n\n## 更新内容\n\n- **2D / 3D 资源商城**：宠物、键盘、鼠标分开浏览，并按 2D / 3D 筛选。支持本机多模型库、图片预览、搜索、批量导入、导出、删除和同 ID 替换确认。\n- **键盘与鼠标独立替换**：分别保存 2D / 3D 的键盘和鼠标选择，支持键帽外形、图案、材质、颜色与自定义图例；个人键帽编辑优先。提供四份薄荷主题键鼠示例包。\n- **GitHub 模型生态**：商城读取本仓库的公开资源目录；上传宠物包或键鼠包后，由 Actions 校验并生成目录。UI 提供制作教程、模板和当前设计导出入口。MCP 增加资源管理能力。\n- **更丰富的猫咪互动**：优化道具拿取与使用动作、道具命中区域、连续输入反应、2D 眼皮表情、3D 耳朵活动与连贯打滚。\n- **睡眠被打断的起床气**：按键、鼠标按下或滚轮会吵醒打盹猫咪，2D / 3D 都会拍尾并显示冲击特效和文字。随机 2–5 秒自动恢复，抚摸可提前安抚；普通鼠标移动不会吵醒。\n- **输入音效**：键盘与鼠标音效可分别开关，提供红轴、茶轴、青轴和静音轴音色及音量设置；同步呼噜声开关和菜单状态。\n- **窗口与设置修复**：区分点击和拖动，清理失焦及取消后的拖动状态；菜单随屏幕边缘调整，优化设置界面与 3D 画面的位置关系。\n- **锁定穿透时自动避让**：未按 Alt 时，鼠标进入宠物、键鼠或道具区域会隐藏整个宠物画面；移出或按 Alt 后恢复。\n- **增加 Android 签名 APK 与旧版 Windows 实验包**，全部通过 GitHub Actions 构建。\n\n## 下载选择\n\n| 系统 | 文件 | 说明 |\n| --- | --- | --- |\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.0-x64-setup.exe` | 安装版 |\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.0-x64-portable.zip` / `DIY-Cat-1.0.0-windows-x64.exe` | 便携版 |\n| macOS Intel / Apple Silicon | `DIY-Cat-v1.0.0-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |\n| Linux amd64 / arm64 | `DIY-Cat-v1.0.0-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |\n| Android 8.0+ | `DIY-Cat-1.0.0-android.apk` | 2D 悬浮宠物，另附 SHA-256 |\n| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.0.0-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |\n\n## 使用方法\n\n1. 安装或解压对应平台的文件后启动。macOS 首次运行按系统提示授予辅助功能与输入监控权限；Android 需允许显示在其他应用上层，输入响应按需开启辅助功能服务。\n2. 右键猫咪打开设置，在模型库内选择“宠物 / 键盘 / 鼠标”和“2D / 3D”。先查看图片，再使用或安装；安装本身不会自动替换当前键鼠。\n3. 点击加载 / 刷新 GitHub 目录获取资源。键盘和鼠标分别点“用于 2D / 3D”；恢复跟随桌面主题可取消对应位置的替换。已有个人键帽覆盖仍优先，需要时在键帽编辑器清除。\n4. 制作资源时先导出模板或当前设计，用 UTF-8 保存 JSON，再导入验证。宠物包扩展名为 `.kurocat.json`，键鼠包为 `.diycat.json`。可多选文件导入；删除只移除本机副本，使用中的资源会回退到内置默认项或桌面主题。\n5. 从猫咪或道具处按住拖动可移动窗口，原地点击道具触发使用。锁定鼠标穿透后按住 Alt 可临时操作宠物；不按 Alt 时指针移入会隐藏画面以便点击下面的窗口。\n6. 在音效设置中分别控制呼噜、键盘、鼠标声音，并选择轴体音色。猫咪睡觉被吵醒后可抚摸安抚，也可等待 2–5 秒自然恢复。\n\n## 制作与发布教程\n\n- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.0.0/docs/RESOURCE_AUTHORING.md)\n- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.0.0/docs/model-packs.md)\n- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.0.0/model-store/README.md)\n- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.0.0/docs/ANDROID.md)\n- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.0.0/docs/LEGACY_WINDOWS.md)\n\n## 当前范围与验证说明\n\n- 资源包配置现有程序化绘制器，继承其互动动作；**不能直接导入任意 GLB、VRM、Live2D 或自行绑定的骨架文件**。教程包含后续适配器应提供的部件、锚点和动作映射要求。\n- “多模型”指模型库保存和切换，桌面当前显示一只宠物。\n- Android 当前仅提供 2D 悬浮宠物，尚无桌面版 3D、模型商城、键鼠资源包和 MCP。签名与上游 APK 不同，旧上游版本可能需要卸载后安装；后续 DIY-Cat 更新保持同一签名。\n- Win7 / 8.1 包使用专用 Rust 目标和旧系统透明呈现路径，需兼容的 WebView2 109 与系统运行库；**通过编译不代表已完成旧系统真机兼容测试**。\n- 本次使用 GitHub Actions 编译；自动检查涵盖 TypeScript、资源与模型协议、行为测试及平台构建。尚未完成各目标系统的交互实测，欢迎在 Issues 提供系统版本和复现步骤。\n",
