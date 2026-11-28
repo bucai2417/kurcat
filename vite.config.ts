@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   clearScreen: false,
+  // Vite's asset list has no .glb entry, so the bundled Naiwa model was dropped
+  // from every build and the app silently fell back to the 2D renderer.
+  assetsInclude: ['**/*.glb'],
   build: {
     // Ensure compatibility with macOS 10.15 Catalina WKWebView (Safari 13-15) and Win7 WebView2 109
     target: ['safari13', 'chrome90'],

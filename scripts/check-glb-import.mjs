@@ -163,3 +163,15 @@ test('bundled Naiwa loads offline, retries failures and exports an importable du
     assert.equal(calls, 3, 'round trip needs no remote fetch');
   } finally { globalThis.fetch = original; clearPendingGlbs(); }
 });
+
+test('every vite config ships the bundled GLB as an asset', async () => {
+  // Vite's KNOWN_ASSET_TYPES has no .glb entry. Without assetsInclude the model
+  // is silently left out of the build and the app falls back to 2D art, which is
+  // invisible in source and in Node tests because both read the file directly.
+  const configs = ['vite.config.ts', 'vite.web.config.ts', 'vite.android.config.ts'];
+  for (const name of configs) {
+    const source = await readFile(new URL('../' + name, import.meta.url), 'utf8');
+    assert.match(source, /assetsInclude:\s*\[[^\]]*'\*\*\/\*\.glb'/,
+      name + ' must list .glb in assetsInclude or the Naiwa model is dropped from the build');
+  }
+});
