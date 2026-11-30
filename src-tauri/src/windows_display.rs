@@ -191,12 +191,60 @@ pub fn reset_position(app: &AppHandle, window: &WebviewWindow) -> bool {
     true
 }
 
+/// Snaps a dropped window flush to the left or right bezel of the monitor it is mostly on when
+/// the gap is within [`EDGE_SNAP_PX`]. Returns the (possibly adjusted) top-left position.
+fn snap_to_edge(window: &WebviewWindow, position: PhysicalPosition<i32>) -> PhysicalPosition<i32> {
+    const EDGE_SNAP_PX: i32 = 32;
+    let Ok(size) = window.outer_size() else {
+        return position;
+    };
+    let win_w = size.width as i32;
+    let win_h = size.height as i32;
+    let cx = position.x + win_w / 2;
+    let cy = position.y + win_h / 2;
+    // Pick the monitor whose rectangle contains the window centre (fallback: nearest by x).
+    let monitors = window.available_monitors().unwrap_or_default();
+    let mut best: Option<(i32, i32, i32, i32)> = None; // (left, top, right, bottom) work area
+    let mut best_dist = i32::MAX;
+    for m in &monitors {
+        let wa = m.work_area();
+        let (origin, wsize) = if wa.size.width > 0 && wa.size.height > 0 {
+            (wa.position, wa.size)
+        } else {
+            (*m.position(), *m.size())
+        };
+        let (l, t) = (origin.x, origin.y);
+        let (r, b) = (l + wsize.width as i32, t + wsize.height as i32);
+        let inside = cx >= l && cx <= r && cy >= t && cy <= b;
+        let dist = if inside { 0 } else { (cx - l).abs().min((cx - r).abs()) };
+        if dist < best_dist {
+            best_dist = dist;
+            best = Some((l, t, r, b));
+        }
+    }
+    let Some((l, t, r, b)) = best else {
+        return position;
+    };
+    let clamped_y = position.y.clamp(t, (b - win_h).max(t));
+    if (position.x - l).abs() <= EDGE_SNAP_PX {
+        return PhysicalPosition::new(l, clamped_y);
+    }
+    if ((r - win_w) - position.x).abs() <= EDGE_SNAP_PX {
+        return PhysicalPosition::new(r - win_w, clamped_y);
+    }
+    PhysicalPosition::new(position.x, clamped_y)
+}
+
 pub fn remember_dragged_position(app: &AppHandle, position: PhysicalPosition<i32>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(window) = handle.get_webview_window("main") else {
             return;
         };
+        // Edge-Peek: if the drop lands near a monitor's left/right bezel, snap flush to it.
+        let position = snap_to_edge(&window, position);
+        // Move the live window to match the snapped position (snap may differ from the drop point).
+        let _ = window.set_position(PhysicalPosition::new(position.x, position.y));
         let state = handle.state::<AppState>();
         let snapshot = state.settings.lock().unwrap().clone();
         let should_unpin = snapshot.windows_display_id.as_deref().is_some_and(|id| {
