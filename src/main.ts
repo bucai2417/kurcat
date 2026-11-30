@@ -2168,6 +2168,12 @@ async function bootstrap(): Promise<void> {
     handleGamepadState(ev.payload);
   });
 
+  await safeListen<string>('kuro-peek-edge', (ev) => {
+    const edge = ev.payload === 'left' || ev.payload === 'right' ? ev.payload : 'none';
+    engine.setPeekEdge(edge);
+    engine3d?.setPeekEdge?.(edge);
+  });
+
   await safeListen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     inputSounds.setPrivacy(privacyActive);

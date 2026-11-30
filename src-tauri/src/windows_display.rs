@@ -192,11 +192,12 @@ pub fn reset_position(app: &AppHandle, window: &WebviewWindow) -> bool {
 }
 
 /// Snaps a dropped window flush to the left or right bezel of the monitor it is mostly on when
-/// the gap is within [`EDGE_SNAP_PX`]. Returns the (possibly adjusted) top-left position.
-fn snap_to_edge(window: &WebviewWindow, position: PhysicalPosition<i32>) -> PhysicalPosition<i32> {
+/// the gap is within [`EDGE_SNAP_PX`]. Returns the (possibly adjusted) top-left position and the
+/// peek edge ("left" / "right" / "none") so the frontend can render the half-body peek.
+fn snap_to_edge(window: &WebviewWindow, position: PhysicalPosition<i32>) -> (PhysicalPosition<i32>, &'static str) {
     const EDGE_SNAP_PX: i32 = 32;
     let Ok(size) = window.outer_size() else {
-        return position;
+        return (position, "none");
     };
     let win_w = size.width as i32;
     let win_h = size.height as i32;
@@ -223,16 +224,16 @@ fn snap_to_edge(window: &WebviewWindow, position: PhysicalPosition<i32>) -> Phys
         }
     }
     let Some((l, t, r, b)) = best else {
-        return position;
+        return (position, "none");
     };
     let clamped_y = position.y.clamp(t, (b - win_h).max(t));
     if (position.x - l).abs() <= EDGE_SNAP_PX {
-        return PhysicalPosition::new(l, clamped_y);
+        return (PhysicalPosition::new(l, clamped_y), "left");
     }
     if ((r - win_w) - position.x).abs() <= EDGE_SNAP_PX {
-        return PhysicalPosition::new(r - win_w, clamped_y);
+        return (PhysicalPosition::new(r - win_w, clamped_y), "right");
     }
-    PhysicalPosition::new(position.x, clamped_y)
+    (PhysicalPosition::new(position.x, clamped_y), "none")
 }
 
 pub fn remember_dragged_position(app: &AppHandle, position: PhysicalPosition<i32>) {
@@ -242,9 +243,11 @@ pub fn remember_dragged_position(app: &AppHandle, position: PhysicalPosition<i32
             return;
         };
         // Edge-Peek: if the drop lands near a monitor's left/right bezel, snap flush to it.
-        let position = snap_to_edge(&window, position);
+        let (position, peek_edge) = snap_to_edge(&window, position);
         // Move the live window to match the snapped position (snap may differ from the drop point).
         let _ = window.set_position(PhysicalPosition::new(position.x, position.y));
+        // Tell the frontend which edge to render the half-body peek on ("left"/"right"/"none").
+        let _ = handle.emit("kuro-peek-edge", peek_edge);
         let state = handle.state::<AppState>();
         let snapshot = state.settings.lock().unwrap().clone();
         let should_unpin = snapshot.windows_display_id.as_deref().is_some_and(|id| {

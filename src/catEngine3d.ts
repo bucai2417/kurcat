@@ -558,6 +558,8 @@ export class KuroCatEngine3D {
   private readonly collarY = 1.32;
   private readonly collarR: number;
   private nameTag3d: CatNameTag3D | null = null;
+  private peekEdge: 'none' | 'left' | 'right' = 'none';
+  private peekAmount = 0;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
   private readonly eyes: Array<{
@@ -1614,6 +1616,15 @@ export class KuroCatEngine3D {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.update(dt);
+    // Edge-Peek: slide the cat body toward the bezel so only the head side stays in frame.
+    const peekTarget = this.peekEdge === 'none' ? 0 : 1;
+    this.peekAmount += (peekTarget - this.peekAmount) * Math.min(1, dt * 8);
+    if (this.peekAmount > 0.005) {
+      const dir = this.peekEdge === 'left' ? -1 : this.peekEdge === 'right' ? 1 : 0;
+      this.catRoot.position.x = this.homePos.x + dir * 0.9 * this.peekAmount;
+    } else {
+      this.catRoot.position.x = this.homePos.x;
+    }
     this.renderer.render(this.scene, this.camera);
 
     if (this.rafId !== frameId) return;
@@ -2085,6 +2096,15 @@ export class KuroCatEngine3D {
 
   public getNameTagConfig(): Readonly<CatNameTagConfig> | null {
     return this.nameTag3d?.getConfig() ?? null;
+  }
+
+  /** Edge-Peek: store the peek edge. The 3D camera shifts horizontally so the body slides off-bezel. */
+  public setPeekEdge(edge: 'none' | 'left' | 'right'): void {
+    const next = edge === 'left' || edge === 'right' ? edge : 'none';
+    if (next !== this.peekEdge) {
+      this.peekEdge = next;
+      this.wakeRendering();
+    }
   }
 
   public setPrivacyMode(active: boolean): void {

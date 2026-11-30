@@ -277,6 +277,8 @@ export class KuroCatEngine {
   private renderScale = 1.0;
   private embedded = false;
   private whiteKeyboard = false;
+  private peekEdge: 'none' | 'left' | 'right' = 'none';
+  private peekAmount = 0;
   private dafeiyu = new DaFeiYuRenderer();
   private naiwa = new NaiwaRenderer();
   private nameTag2d = new CatNameTag2D();
@@ -329,6 +331,15 @@ export class KuroCatEngine {
   public setNameTag(config: Partial<CatNameTagConfig>): void {
     this.nameTag2d.setConfig(config);
     this.wakeRendering();
+  }
+
+  /** Edge-Peek: 'left'/'right' slides the body off-screen so only the head peeks; 'none' restores. */
+  public setPeekEdge(edge: 'none' | 'left' | 'right'): void {
+    const next = edge === 'left' || edge === 'right' ? edge : 'none';
+    if (next !== this.peekEdge) {
+      this.peekEdge = next;
+      this.wakeRendering();
+    }
   }
 
   public getNameTagConfig(): Readonly<CatNameTagConfig> {
@@ -2940,6 +2951,9 @@ export class KuroCatEngine {
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
     this.lastDt = dt;
+    // Edge-Peek: ease the peek amount toward the target (1 when peeking, 0 otherwise).
+    const peekTarget = this.peekEdge === 'none' ? 0 : 1;
+    this.peekAmount += (peekTarget - this.peekAmount) * Math.min(1, dt * 8);
     // A satisfied drink leaves the cat squinting happily for a few seconds.
     const mood = moodForKind(this.propMood);
     const sipping = this.drinker.phase === 'sip';
@@ -3274,6 +3288,28 @@ export class KuroCatEngine {
 
     const breath = Math.sin(this.elapsed * 2.1) * 1.0;
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
+
+    // Edge-Peek: slide the body off-screen and tilt so only the head/ears peek at the bezel.
+    if (this.peekAmount > 0.005 && this.peekEdge !== 'none') {
+      const p = this.peekAmount;
+      const pivotX = this.catCenterX;
+      const pivotY = this.catTopY + 0.24 * this.catHeight;
+      const inset = 44;
+      const tilt = 1.28;
+      let goalTx: number;
+      let goalRot: number;
+      if (this.peekEdge === 'left') {
+        goalTx = inset - pivotX;
+        goalRot = tilt;
+      } else {
+        goalTx = (this.logicalW - inset) - pivotX;
+        goalRot = -tilt;
+      }
+      const goalTy = this.logicalH * 0.5 - pivotY;
+      ctx.translate(pivotX + goalTx * p, pivotY + goalTy * p);
+      ctx.rotate(goalRot * p);
+      ctx.translate(-pivotX, -pivotY);
+    }
 
     if (this.catBreed === 'naiwa') {
       const now = performance.now();
