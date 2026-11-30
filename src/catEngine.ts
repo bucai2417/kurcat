@@ -14,6 +14,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
+import { paintMacBookLegend } from './macbookLegend';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { NaiwaRenderer, type NaiwaLayout, type NaiwaPaw } from './naiwaRenderer';
 import { FROG_ACTIONS, FROG_DURATIONS, type FrogAction } from './naiwaPose';
@@ -4653,6 +4654,14 @@ export class KuroCatEngine {
             : key.label;
       if (legend) {
         const isEmoji = Boolean(diy?.emoji);
+        // MacBook layout paints its own symbols (⌘⌥⌃⇧⇪) and word legends.
+        if (this.keyboardLayout === 'macbook' && !isEmoji && !diyLegend) {
+          ctx.save();
+          ctx.translate(x + w * 0.5, y + (h - 0.9) * 0.50);
+          const ink = press > 0.14 ? '#111214' : dimDeck ? rgba(this.readableInk(topColor), 0.78) : kbs.keyText;
+          paintMacBookLegend(ctx, key, w, h, isCatFacing, ink);
+          ctx.restore();
+        } else {
         const isWideWord = !isEmoji && legend.length >= 3;
         const fontSize = isEmoji
           ? (is108 ? 8.5 : 9.5)
@@ -4688,6 +4697,7 @@ export class KuroCatEngine {
         ctx.textBaseline = 'middle';
         ctx.fillText(legend, 0, 0);
         ctx.restore();
+        }
       }
     }
 
