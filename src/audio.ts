@@ -16,6 +16,7 @@ export class CatAudio {
   private outputConnected = false;
   private purrSampleBuffer: AudioBuffer | null = null;
   private purrSampleSource: AudioBufferSourceNode | null = null;
+  private purrSampleGain: GainNode | null = null;
   private purrSampleDecode: Promise<void> | null = null;
   private purrSampleFailed = false;
   // Handover (老吴换班) yowl recording playback
@@ -32,6 +33,7 @@ export class CatAudio {
     this.enabled = enabled;
     if (!enabled) {
       this.stopHandoverYowl();
+      this.stopPurrSample();
       this.currentIntensity = 0;
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -221,27 +223,39 @@ export class CatAudio {
     const ctx = this.ctx;
     if (!ctx || !this.purrSampleBuffer) return;
     if (target > 0.01 && ctx.state === 'suspended') void ctx.resume().catch(() => {});
-    if (target > 0.01 && !this.purrSampleSource) {
-      const src = ctx.createBufferSource();
-      src.buffer = this.purrSampleBuffer;
-      src.loop = true;
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      src.connect(gain);
-      gain.connect(ctx.destination);
-      src.start();
-      this.purrSampleSource = src;
-      this.masterGain = gain;
+    if (target > 0.01) {
+      if (!this.purrSampleSource) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.purrSampleBuffer;
+        src.loop = true;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start();
+        this.purrSampleSource = src;
+        this.purrSampleGain = gain;
+      }
+      if (!this.purrSampleGain) return;
+      this.currentIntensity = target;
+      this.purrSampleGain.gain.setTargetAtTime(target * 0.5, ctx.currentTime, 0.14);
+    } else {
+      this.stopPurrSample();
     }
-    if (!this.masterGain) return;
-    this.currentIntensity = target;
-    const now = ctx.currentTime;
-    const targetGain = target * 0.5;
-    this.masterGain.gain.setTargetAtTime(targetGain, now, target > 0.01 ? 0.14 : 0.22);
-    if (target <= 0.01 && this.purrSampleSource) {
-      const src = this.purrSampleSource;
-      this.purrSampleSource = null;
-      try { src.stop(now + 0.4); } catch { /* ignore */ }
+  }
+
+  /** Fully stops and tears down the sampled purr loop (safe to call repeatedly). */
+  private stopPurrSample(): void {
+    this.currentIntensity = 0;
+    const src = this.purrSampleSource;
+    const gain = this.purrSampleGain;
+    this.purrSampleSource = null;
+    this.purrSampleGain = null;
+    if (src) {
+      try { src.onended = null; src.stop(); src.disconnect(); } catch { /* already stopped */ }
+    }
+    if (gain) {
+      try { gain.disconnect(); } catch { /* ignore */ }
     }
   }
 

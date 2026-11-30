@@ -1568,11 +1568,13 @@ export class KuroCatEngine3D {
     const h = Math.max(1, this.embedded ? parent?.clientHeight || 420 : window.innerHeight);
     const stage = this.desktopStage?.geometry;
     if (!this.embedded && stage) {
-      // Handover stage: keep the base (pre-expansion) framing fixed and let the extra width
-      // render as the wide actor layer to the right, instead of re-centering the cat.
-      const baseViewport = petViewport(stage.baseWidth, stage.baseHeight, this.logicalSize.w, this.logicalSize.h, this.renderScale);
-      const box = { left: baseViewport.left, top: baseViewport.top, width: Math.max(1, w - baseViewport.left), height: Math.max(1, h - baseViewport.top) };
-      this.viewport = baseViewport;
+      // Handover stage: fill the whole (widened) window and extend the original base-window
+      // frustum to the right so the incoming cat has room to walk in. Use the host-reported
+      // geometry size (not window.innerWidth) so it is correct even before the webview resizes.
+      const sw = Math.max(1, stage.width);
+      const sh = Math.max(1, stage.height);
+      const box = { left: 0, top: 0, width: sw, height: sh };
+      this.viewport = box;
       this.renderer.setSize(box.width, box.height, false);
       this.canvas.style.width = `${box.width}px`;
       this.canvas.style.height = `${box.height}px`;
@@ -1580,7 +1582,8 @@ export class KuroCatEngine3D {
       this.canvas.style.top = `${box.top}px`;
       this.canvas.style.right = 'auto';
       this.canvas.style.bottom = 'auto';
-      this.camera.setViewOffset(baseViewport.width, baseViewport.height, 0, 0, box.width, box.height);
+      this.camera.aspect = stage.baseWidth / stage.baseHeight;
+      this.camera.setViewOffset(stage.baseWidth, stage.baseHeight, 0, 0, sw, sh);
       this.camera.updateProjectionMatrix();
       this.lastCamKey = '';
       this.wakeRendering();
@@ -1680,6 +1683,7 @@ export class KuroCatEngine3D {
           film.yowled = true;
           catAudio.playHandoverSquabble('cat', 'cat', 'short');
         }
+        catAudio.setPurrIntensity(0);
         this.renderer.render(this.scene, this.camera);
         if (this.rafId !== frameId) return;
         this.rafId = requestAnimationFrame(this.renderFrame);
@@ -1891,7 +1895,19 @@ export class KuroCatEngine3D {
   }
 
   private setSeatedCatVisible(visible: boolean): void {
-    this.catRoot.visible = visible;
+    const show = visible;
+    this.catRoot.visible = show;
+    this.tailLimb.fill.mesh.visible = show;
+    for (const c of this.tailLimb.caps) c.visible = show;
+    for (const arm of this.arms) {
+      arm.limb.fill.mesh.visible = show;
+      for (const c of arm.limb.caps) c.visible = show;
+      arm.paw.visible = show;
+    }
+    if (!show) {
+      this.angerSprite.visible = false;
+      if (this.propHandle) this.propHandle.group.visible = false;
+    }
   }
 
   /** The incoming pet approaches the resident's tail, then takes its place at the desk. */
