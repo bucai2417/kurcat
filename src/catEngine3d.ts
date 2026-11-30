@@ -12,6 +12,8 @@ import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
 import type { KeyboardOrientation, TailKeyMode } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS } from './catEngine';
+import { CastHandover } from './siameseHandover';
+import { isCastSkin, type CastId } from './handoverLite/cast';
 import { catAudio } from './audio';
 import {
   FurShaderSystem,
@@ -560,6 +562,13 @@ export class KuroCatEngine3D {
   private nameTag3d: CatNameTag3D | null = null;
   private peekEdge: 'none' | 'left' | 'right' = 'none';
   private peekAmount = 0;
+  private film: {
+    player: CastHandover;
+    previous: CatSkinConfig;
+    nextSkin: CatSkinConfig;
+    visible: boolean;
+    yowled: boolean;
+  } | null = null;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
   private readonly eyes: Array<{
@@ -1616,6 +1625,31 @@ export class KuroCatEngine3D {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.update(dt);
+
+    // 老吴换班 film playback: poll the cast handover and render its actor layer.
+    if (this.film) {
+      const film = this.film;
+      const state = film.player.poll(this.gameActive ? 30 : 50);
+      if (this.handoverInterrupted()) {
+        this.cancelHandover();
+      } else if (state === 'failed' || !this.matchesCastView()) {
+        this.finishCastHandover(false);
+      } else if (state === 'ended') {
+        this.finishCastHandover(true);
+      } else if (state === 'playing') {
+        if (!film.visible) {
+          this.resetSeatedRestPose();
+          film.visible = true;
+          this.setSeatedCatVisible(false);
+          film.player.mesh.visible = true;
+        }
+        this.renderer.render(this.scene, this.camera);
+        if (this.rafId !== frameId) return;
+        this.rafId = requestAnimationFrame(this.renderFrame);
+        return;
+      }
+    }
+
     // Edge-Peek: slide the cat body toward the bezel so only the head side stays in frame.
     const peekTarget = this.peekEdge === 'none' ? 0 : 1;
     this.peekAmount += (peekTarget - this.peekAmount) * Math.min(1, dt * 8);
@@ -1775,6 +1809,101 @@ export class KuroCatEngine3D {
       }
       this.wakeRendering();
     }
+  }
+
+  // ---- 老吴换班 (Siamese cast handover) ----
+  public isHandoverActive(): boolean {
+    return this.film !== null;
+  }
+
+  private handoverInterrupted(): boolean {
+    return this.privacyMode || this.propPhase !== 'rest' || this.peekEdge !== 'none';
+  }
+
+  private matchesCastView(): boolean {
+    return (
+      this.renderStyle === '3d' &&
+      Math.abs(this.orbitAzimuthTarget) < 2 &&
+      Math.abs(this.orbitElevTarget - 24.5) < 2 &&
+      Math.abs(this.sOrbitAz.x) < 2 &&
+      Math.abs(this.sOrbitEl.x - 24.5) < 2
+    );
+  }
+
+  private resetSeatedRestPose(): void {
+    this.catRoot.position.copy(this.homePos);
+    this.catRoot.rotation.set(0, 0, 0);
+    this.catRoot.scale.setScalar(0.90);
+    this.bend.x = 0;
+    this.bend.z = 0;
+    this.bend.squash = 0;
+    this.bend.bellySwell = 0;
+    this.headRot.pitch = -0.04;
+    this.headRot.yaw = 0;
+    this.headRot.roll = 0;
+  }
+
+  private setSeatedCatVisible(visible: boolean): void {
+    this.catRoot.visible = visible;
+  }
+
+  /** The incoming pet approaches the resident's tail, then takes its place at the desk. */
+  public transitionToSkin(nextSkin: CatSkinConfig, prevSkinOverride?: CatSkinConfig): void {
+    const prevSkin = prevSkinOverride ?? this.film?.nextSkin ?? this.currentSkin;
+    if (this.film) this.cancelHandover();
+    if (
+      prevSkin &&
+      isCastSkin(prevSkin) &&
+      isCastSkin(nextSkin) &&
+      prevSkin.id !== nextSkin.id &&
+      this.matchesCastView() &&
+      !this.handoverInterrupted()
+    ) {
+      if (this.currentSkin?.id !== prevSkin.id) this.setCatSkin(prevSkin);
+      const pixelsPerWorldUnit = () =>
+        (this.canvas.height * this.camera.projectionMatrix.elements[5]) /
+        (2 * this.camera.position.distanceTo(this.camAnchor));
+      const player = new CastHandover(
+        this.camAnchor,
+        prevSkin.id as CastId,
+        nextSkin.id as CastId,
+        pixelsPerWorldUnit,
+        undefined,
+        () => ({ collar: this.collarId, headphones: this.headsetOn }),
+      );
+      if (player.state !== 'failed') {
+        this.film = { player, previous: prevSkin, nextSkin, visible: false, yowled: false };
+        this.scene.add(player.mesh);
+        this.asleep = false;
+        this.idleAct = null;
+        this.lastInput = this.elapsed;
+        this.wakeRendering();
+        return;
+      }
+    }
+    this.setCatSkin(nextSkin);
+  }
+
+  public cancelHandover(): void {
+    this.finishCastHandover(false);
+  }
+
+  private finishCastHandover(completed: boolean): void {
+    if (!this.film) return;
+    const { nextSkin } = this.film;
+    this.releaseCastHandover(completed);
+    this.setCatSkin(nextSkin);
+    this.resetSeatedRestPose();
+    if (completed) this.lastMouse = -Infinity;
+    this.lastInput = this.elapsed;
+  }
+
+  private releaseCastHandover(_allowYowlTail = false): void {
+    const film = this.film;
+    if (!film) return;
+    this.film = null;
+    film.player.dispose();
+    this.setSeatedCatVisible(true);
   }
 
   public setKeyboardConfig(layout: KeyboardLayoutId, orient: KeyboardOrientation): void {

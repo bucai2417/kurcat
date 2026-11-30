@@ -338,7 +338,7 @@ function syncEngine3DState(): void {
 
   engine3d.showKeyBubbles = settings.showKeyBubbles;
   engine3d.setRenderStyle('3d');
-  if (activeCat) engine3d.setCatSkin(activeCat);
+  if (activeCat) engine3d.transitionToSkin(activeCat);
   engine3d.setCollar(collar);
   engine3d.setHeadphones(shouldWearHeadphonesNow());
   if (settings.catNameTag) engine3d.setNameTag(settings.catNameTag);
