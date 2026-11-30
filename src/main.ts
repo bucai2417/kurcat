@@ -241,6 +241,7 @@ let settings: AppSettings = {
 
 let gameActive = false;
 let privacyActive = false;
+let lastPetClickAt = 0;
 
 function normalizeKbLayout(v: string): KeyboardLayoutId {
   return v === '108' ? '108' : v === 'macbook' ? 'macbook' : '65';
@@ -1589,8 +1590,7 @@ async function bootstrap(): Promise<void> {
     if (clicked) click?.();
   };
   const bindDrag = (source: HTMLCanvasElement): void => {
-    source.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !e.isPrimary || (settings.clickThroughLocked && !altOverride && !e.altKey)) return;
+    source.addEventListener('pointerdown', (e) => {      if (e.button !== 0 || !e.isPrimary || (settings.clickThroughLocked && !altOverride && !e.altKey)) return;
       finishPress();
       const id = gesture.down(e.screenX, e.screenY); dragSource = source; pointerId = e.pointerId;
       const target = active3d && engine3d ? engine3d : engine;
@@ -1632,6 +1632,24 @@ async function bootstrap(): Promise<void> {
       if (pointerId !== e.pointerId) return;
       const clicked = gesture.release(); finishPress(clicked);
       void invoke('save_window_pos').catch(() => {});
+      // Double-click on the cat triggers a zone interaction: upper body = happy pet, lower = nose boop.
+      if (clicked && !propClick) {
+        const now = performance.now();
+        if (now - lastPetClickAt < 360) {
+          lastPetClickAt = 0;
+          const rect = active3d && engine3d ? engine3d.getPetScreenRect() : engine.getPetScreenRect();
+          const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+          const target = createAgentTarget({
+            is3d: () => active3d && !!engine3d,
+            get2d: () => engine,
+            get3d: () => engine3d,
+          });
+          if (relY < 0.5) target.triggerHappyDemo?.(2600);
+          else target.triggerBoopDemo?.();
+        } else {
+          lastPetClickAt = now;
+        }
+      }
     });
     for (const type of ['pointercancel', 'lostpointercapture']) source.addEventListener(type, () => {
       if (dragSource === source) finishPress();
