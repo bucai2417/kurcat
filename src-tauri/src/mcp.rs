@@ -30,6 +30,7 @@ const VALID_KEY_IDS: &[&str] = &[
     "np_0", "np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9",
     "np_div", "np_mul", "np_sub", "np_add", "np_ent", "np_dot", "numlk", "ins", "del", "home", "end", "pgup", "pgdn", "prt", "scr", "pau",
     "m_mute", "m_vdown", "m_vup", "m_calc",
+    "fn", "touchid", "lcommand", "rcommand", "loption", "roption",
 ];
 
 fn tool_definitions() -> Value {
