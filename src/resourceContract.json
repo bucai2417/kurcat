@@ -158,7 +158,13 @@
       "m_mute",
       "m_vdown",
       "m_vup",
-      "m_calc"
+      "m_calc",
+      "fn",
+      "touchid",
+      "lcommand",
+      "rcommand",
+      "loption",
+      "roption"
     ]
   },
   "mouse": {
