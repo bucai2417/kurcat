@@ -93,7 +93,7 @@ jobs:
           fi
 
   build-windows:
-    needs: [validate-frontend, release-notes]
+    needs: validate-frontend
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.macos_only || inputs.android_only || inputs.legacy_only)) }}
     runs-on: windows-latest
     steps:
@@ -173,7 +173,7 @@ jobs:
             DIY-Cat-*-windows-x64.exe
 
   build-macos:
-    needs: [validate-frontend, release-notes]
+    needs: validate-frontend
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.windows_only || inputs.android_only || inputs.legacy_only)) }}
     runs-on: macos-latest
     steps:
@@ -245,7 +245,7 @@ jobs:
             DIY-Cat-*-macos-universal.app.tar.gz
 
   build-linux:
-    needs: [validate-frontend, release-notes]
+    needs: validate-frontend
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.macos_only || inputs.windows_only || inputs.android_only || inputs.legacy_only)) }}
     strategy:
       fail-fast: false
@@ -361,7 +361,7 @@ jobs:
             DIY-Cat-*-linux-${{ matrix.arch }}.AppImage
 
   build-android:
-    needs: [validate-frontend, release-notes]
+    needs: validate-frontend
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows_only || inputs.linux_only || inputs.macos_only || inputs.legacy_only)) }}
     runs-on: ubuntu-latest
     steps:
@@ -438,7 +438,7 @@ jobs:
             DIY-Cat-*-android.apk.sha256
 
   build-windows-legacy:
-    needs: [validate-frontend, release-notes]
+    needs: validate-frontend
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows_only || inputs.linux_only || inputs.macos_only || inputs.android_only)) }}
     runs-on: windows-2022
     steps:
