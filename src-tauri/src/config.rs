@@ -27,10 +27,10 @@ pub fn default_keyboard_layout() -> String {
 }
 
 pub fn normalize_keyboard_layout(raw: &str) -> String {
-    if raw.trim() == "108" {
-        "108".to_string()
-    } else {
-        "65".to_string()
+    match raw.trim() {
+        "108" => "108".to_string(),
+        "macbook" => "macbook".to_string(),
+        _ => "65".to_string(),
     }
 }
 
@@ -281,6 +281,12 @@ pub struct PropConfig {
     pub auto_sip: bool,
     pub sip_interval_min: f64,
     pub sip_interval_max: f64,
+    #[serde(default = "default_treat_flavor")]
+    pub treat_flavor: String,
+}
+
+fn default_treat_flavor() -> String {
+    "tuna".to_string()
 }
 
 impl Default for PropConfig {
@@ -292,12 +298,14 @@ impl Default for PropConfig {
             auto_sip: true,
             sip_interval_min: 45.0,
             sip_interval_max: 110.0,
+            treat_flavor: default_treat_flavor(),
         }
     }
 }
 
-const PROP_KINDS: [&str; 5] = ["cola", "coffee", "boba", "energy", "pudding"];
+const PROP_KINDS: [&str; 6] = ["cola", "coffee", "boba", "energy", "pudding", "treat"];
 const PROP_SIDES: [&str; 3] = ["left", "right", "auto"];
+const TREAT_FLAVORS: [&str; 4] = ["tuna", "chicken", "salmon", "bonito"];
 
 impl PropConfig {
     pub fn normalized(mut self) -> Self {
@@ -307,6 +315,9 @@ impl PropConfig {
         }
         if !PROP_SIDES.contains(&self.side.as_str()) {
             self.side = def.side;
+        }
+        if !TREAT_FLAVORS.contains(&self.treat_flavor.as_str()) {
+            self.treat_flavor = def.treat_flavor;
         }
         let lo = if self.sip_interval_min.is_finite() {
             self.sip_interval_min.clamp(10.0, 600.0)
@@ -437,6 +448,21 @@ pub struct AppSettings {
     /// frontend, which owns the `CatNameTagConfig` shape; absent/None hides the tag.
     #[serde(default)]
     pub cat_name_tag: Option<serde_json::Value>,
+    /// Pet content opacity (0.2–1.0), applied as CSS on the pet canvas in the frontend.
+    #[serde(default = "default_opacity")]
+    pub opacity: f64,
+}
+
+fn default_opacity() -> f64 {
+    1.0
+}
+
+pub fn normalize_opacity(raw: f64) -> f64 {
+    if !raw.is_finite() {
+        return default_opacity();
+    }
+    let n = if raw >= 10.0 && raw <= 100.0 { raw / 100.0 } else { raw };
+    n.clamp(0.2, 1.0)
 }
 
 fn default_render_mode() -> String {
@@ -563,6 +589,7 @@ impl Default for AppSettings {
             obs_hide_pet: false,
             privacy_password_guard: default_privacy_password_guard(),
             cat_name_tag: None,
+            opacity: default_opacity(),
         }
     }
 }

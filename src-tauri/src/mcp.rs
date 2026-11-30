@@ -234,16 +234,17 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "set_prop",
-            "description": "Configure the interactive drink prop beside the keyboard: kind (cola|coffee|boba|energy|pudding), side (left|right|auto), autoSip when the user is idle, and the sip interval range in seconds.",
+            "description": "Configure the interactive prop beside the keyboard: kind (cola|coffee|boba|energy|pudding|treat), side (left|right|auto), autoSip when the user is idle, the sip interval range in seconds, and treatFlavor (tuna|chicken|salmon|bonito) when kind is 'treat'.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "enabled": { "type": "boolean" },
-                    "kind": { "type": "string", "enum": ["cola", "coffee", "boba", "energy", "pudding"] },
+                    "kind": { "type": "string", "enum": ["cola", "coffee", "boba", "energy", "pudding", "treat"] },
                     "side": { "type": "string", "enum": ["left", "right", "auto"] },
                     "autoSip": { "type": "boolean" },
                     "sipIntervalMin": { "type": "number", "minimum": 10, "maximum": 600 },
-                    "sipIntervalMax": { "type": "number", "minimum": 10, "maximum": 900 }
+                    "sipIntervalMax": { "type": "number", "minimum": 10, "maximum": 900 },
+                    "treatFlavor": { "type": "string", "enum": ["tuna", "chicken", "salmon", "bonito"] }
                 }
             }
         },
@@ -711,6 +712,9 @@ fn execute_tool(
             }
             if let Some(v) = args.get("sipIntervalMax").and_then(|v| v.as_f64()) {
                 cfg.sip_interval_max = v;
+            }
+            if let Some(v) = args.get("treatFlavor").and_then(|v| v.as_str()) {
+                cfg.treat_flavor = v.to_string();
             }
             s.prop_config = cfg.normalized();
             save_settings(&s);

@@ -5,6 +5,10 @@ export class CatAudio {
   private masterGain: GainNode | null = null;
   private currentIntensity = 0;
   private outputConnected = false;
+  private purrSampleBuffer: AudioBuffer | null = null;
+  private purrSampleSource: AudioBufferSourceNode | null = null;
+  private purrSampleDecode: Promise<void> | null = null;
+  private purrSampleFailed = false;
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -38,8 +42,7 @@ export class CatAudio {
   }
 
   private ensurePurrGraph(): boolean {
-    if (!this.enabled || !this.getContext() || !this.ctx) return false;
-    if (this.ctx.state === 'suspended') {
+    if (!this.enabled || !this.getContext() || !this.ctx) return false;    if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
     if (this.graphReady) return true;
@@ -133,6 +136,15 @@ export class CatAudio {
    */
   public setPurrIntensity(intensity: number): void {
     const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
+    // Real sampled purr (purr.mp3) takes priority once decoded; else fall back to synth graph.
+    if (this.purrSampleBuffer) {
+      this.drivePurrSample(target);
+      return;
+    }
+    if (!this.purrSampleFailed && target > 0.01 && this.ctx) {
+      // Kick off lazy decode; once ready it will take over on the next intensity update.
+      this.loadPurrSample();
+    }
     if (target <= 0.01 && !this.graphReady) return;
     if (Math.abs(target - this.currentIntensity) < 0.005) return;
     if (target > 0.01 && !this.ensurePurrGraph()) return;
@@ -148,6 +160,72 @@ export class CatAudio {
     const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
   }
+
+  /** Lazily decode the bundled purr.mp3 into a seamless loop buffer. */
+  private loadPurrSample(): void {
+    if (this.purrSampleDecode || this.purrSampleBuffer || this.purrSampleFailed) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.purrSampleDecode = (async () => {
+      try {
+        const url = new URL('./assets/audio/purr.mp3', import.meta.url).href;
+        const res = await fetch(url);
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        this.purrSampleBuffer = CatAudio.buildSeamlessPurrBuffer(ctx, decoded);
+      } catch {
+        this.purrSampleFailed = true;
+      } finally {
+        this.purrSampleDecode = null;
+      }
+    })();
+  }
+
+  private static buildSeamlessPurrBuffer(ctx: AudioContext, decoded: AudioBuffer): AudioBuffer {
+    const sr = decoded.sampleRate;
+    const raw = decoded.getChannelData(0);
+    const trim = Math.min(Math.floor(sr * 0.12), Math.floor(raw.length * 0.08));
+    const usableLen = Math.max(1024, raw.length - trim * 2);
+    const xfade = Math.min(Math.floor(sr * 0.55), Math.floor(usableLen * 0.22));
+    const loopLen = Math.max(512, usableLen - xfade);
+    const outBuf = ctx.createBuffer(1, loopLen, sr);
+    const out = outBuf.getChannelData(0);
+    for (let i = 0; i < loopLen; i++) out[i] = raw[trim + i];
+    for (let i = 0; i < xfade; i++) {
+      const angle = (i / xfade) * Math.PI * 0.5;
+      out[i] = out[i] * Math.sin(angle) + raw[trim + loopLen + i] * Math.cos(angle);
+    }
+    return outBuf;
+  }
+
+  private drivePurrSample(target: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.purrSampleBuffer) return;
+    if (target > 0.01 && ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (target > 0.01 && !this.purrSampleSource) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.purrSampleBuffer;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      this.purrSampleSource = src;
+      this.masterGain = gain;
+    }
+    if (!this.masterGain) return;
+    this.currentIntensity = target;
+    const now = ctx.currentTime;
+    const targetGain = target * 0.5;
+    this.masterGain.gain.setTargetAtTime(targetGain, now, target > 0.01 ? 0.14 : 0.22);
+    if (target <= 0.01 && this.purrSampleSource) {
+      const src = this.purrSampleSource;
+      this.purrSampleSource = null;
+      try { src.stop(now + 0.4); } catch { /* ignore */ }
+    }
+  }
+
 
   /**
    * Gentle synthesized chime for the AI coding companion status changes.

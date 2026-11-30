@@ -295,6 +295,7 @@
         <div class="kb-pills">
           <button class="kb-pill active" data-kblayout="65">65% 紧凑</button>
           <button class="kb-pill" data-kblayout="108">108 全尺寸</button>
+          <button class="kb-pill" data-kblayout="macbook">MacBook</button>
         </div>
         <div class="kb-pills">
           <button class="kb-pill active" data-kborient="cat">面向猫咪</button>
@@ -466,6 +467,10 @@
         <input type="range" class="scale-slider" id="sound-volume" min="0" max="100" value="35" />
         <div class="kb-pills"><button class="kb-pill" id="preview-keyboard" type="button">试听键盘</button><button class="kb-pill" id="preview-mouse" type="button">试听鼠标</button></div>
         <p class="menu-section-note">合成音色；长按不连响，密码保护期间静音。</p>
+      </div>
+      <div class="menu-scale-row">
+        <div class="scale-header"><label class="menu-scale-label" for="opacity-slider">不透明度</label><span class="menu-hint" id="opacity-value">100%</span></div>
+        <input type="range" class="scale-slider" id="opacity-slider" min="20" max="100" value="100" />
       </div>
       <button class="menu-item" data-action="toggle-privacy" title="检测到输入密码时猫猫自动闭眼、大肥鱼双手捂眼并隐藏全部按键">
         <span>输密码自动闭眼防偷窥</span>

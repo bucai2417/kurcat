@@ -14,8 +14,8 @@ export interface Prop3DHandle {
 export function createProp3D(kind: PropKind): Prop3DHandle {
   const group = new THREE.Group();
   group.name = 'drink-' + kind;
-  const h = kind === 'pudding' ? 0.17 : kind === 'coffee' ? 0.30 : kind === 'energy' ? 0.36 : 0.34;
-  const r = kind === 'energy' ? 0.10 : 0.112;
+  const h = kind === 'pudding' ? 0.17 : kind === 'coffee' ? 0.30 : kind === 'energy' ? 0.36 : kind === 'treat' ? 0.30 : 0.34;
+  const r = kind === 'energy' ? 0.10 : kind === 'treat' ? 0.032 : 0.112;
   const material = (color: string, metallic = false) => new THREE.MeshStandardMaterial({
     color, roughness: metallic ? 0.32 : 0.58, metalness: metallic ? 0.65 : 0,
   });
@@ -100,6 +100,17 @@ export function createProp3D(kind: PropKind): Prop3DHandle {
     straw.position.x = r * 0.27;
     straw.position.z = -r * 0.18;
     mouthAnchor.set(straw.position.x, h + 0.195, straw.position.z);
+  } else if (kind === 'treat') {
+    // Slim lickable treat tube (猫条): red sleeve, gold stripe, puree dollop at the top tip.
+    const sleeve = material('#bf4c54');
+    cylinder('treat-tube', r, r, h, h / 2, sleeve);
+    cylinder('treat-cap', r * 1.06, r * 1.06, 0.018, 0.009, material('#872f37'));
+    ring('treat-stripe', r + 0.001, 0.004, h * 0.80, material('#d4b072'));
+    const puree = add('treat-puree', new THREE.SphereGeometry(r * 0.82, 16, 10), material('#dbb592'), 0, h + 0.006, 0);
+    puree.scale.set(1, 0.7, 1);
+    mouthAnchor.set(0, h + 0.01, -r * 0.4);
+    gripAnchor.set(0, h * 0.42, -r * 1.05);
+    liquid = puree as unknown as THREE.Mesh;
   } else {
     cylinder('porcelain-plate', r * 1.36, r * 1.23, 0.018, 0.011, cream);
     ring('plate-rim', r * 1.25, 0.008, 0.024, cream);

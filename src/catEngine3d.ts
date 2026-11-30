@@ -2036,7 +2036,7 @@ export class KuroCatEngine3D {
     const yaw = (this.propSide === 'left' ? 1 : -1) * (liveNaiwa ? Math.PI / 2 : 0.30);
     this.propRestRotation.setFromEuler(new THREE.Euler(0, yaw, 0));
     const tilt = liveNaiwa ? (this.propKind === 'boba' ? .55 : .85)
-      : this.propKind === 'boba' ? 0.06 : this.propKind === 'pudding' ? 0.12 : 0.65;
+      : this.propKind === 'boba' ? 0.06 : (this.propKind === 'pudding' || this.propKind === 'treat') ? 0.12 : 0.65;
     const lift = this.propPhase === 'sip' ? 1 : this.propPhase === 'lift'
       ? smoothstep(0, 1, clamp(this.propPhaseT / this.propPhaseDur.lift, 0, 1)) : 0;
     cup.rotation.set(-tilt * lift, yaw, 0);
@@ -3529,7 +3529,7 @@ export class KuroCatEngine3D {
     this.burpFxActive = burping;
     const wakeAngry = this.sleepReaction.active(t);
     const caption = wakeAngry ? '还没睡够呢！' : t < this.soothedUntil ? '好啦，原谅你了' :
-      propReaction.amount > 0.35 && this.propMood ? ({ coffee: '精神回来啦！', boba: '甜甜的好幸福', cola: '嗝，气泡冒出来了', energy: '元气充满！', pudding: '再来一口嘛' }[this.propMood] ?? '') :
+      propReaction.amount > 0.35 && this.propMood ? ({ coffee: '精神回来啦！', boba: '甜甜的好幸福', cola: '嗝，气泡冒出来了', energy: '元气充满！', pudding: '再来一口嘛', treat: '好吃！还想舔' }[this.propMood] ?? '') :
       typingPose.amount > 0.35 && this.typingReactions.kind ? ({ focus: '认真陪你打字', groove: '跟着节奏摇摆', excited: '越打越起劲！', grumpy: '爪爪忙不过来啦' }[this.typingReactions.kind]) : '';
     this.updateCaption(caption, wakeAngry);
 

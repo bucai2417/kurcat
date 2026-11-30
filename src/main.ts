@@ -118,6 +118,7 @@ interface AppSettings {
   obsHidePet: boolean;
   privacyPasswordGuard: boolean;
   catNameTag: CatNameTagConfig | null;
+  opacity: number;
 }
 
 type InputEvent =
@@ -128,6 +129,17 @@ type InputEvent =
   | { kind: 'mouseWheel'; delta: number }
   | { kind: 'mouseMove'; x: number; y: number; nx: number; ny: number }
   | { kind: 'privacyTyping' };
+
+interface GamepadState {
+  active: boolean;
+  lx: number;
+  ly: number;
+  rx: number;
+  ry: number;
+  lt: number;
+  rt: number;
+  buttons: number;
+}
 
 interface WindowCursorInfo {
   relX: number;
@@ -218,10 +230,15 @@ let settings: AppSettings = {
   obsHidePet: false,
   privacyPasswordGuard: true,
   catNameTag: null,
+  opacity: 1,
 };
 
 let gameActive = false;
 let privacyActive = false;
+
+function normalizeKbLayout(v: string): KeyboardLayoutId {
+  return v === '108' ? '108' : v === 'macbook' ? 'macbook' : '65';
+}
 
 /** Headphones are a 3D-only cosmetic; "auto" wears them while a game is running. */
 function shouldWearHeadphonesNow(): boolean {
@@ -290,7 +307,7 @@ function wants3DNow(): boolean {
 function syncEngine3DState(): void {
   if (!engine3d) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
-  const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+  const kbLayout: KeyboardLayoutId = normalizeKbLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation =
     settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   const tailMode: TailKeyMode =
@@ -699,7 +716,7 @@ const kceEmojisEl = document.getElementById('kce-emojis') as HTMLDivElement | nu
 const kceLabelInput = document.getElementById('kce-label-input') as HTMLInputElement | null;
 
 function activeLayoutId(): KeyboardLayoutId {
-  return settings.keyboardLayout === '108' ? '108' : '65';
+  return normalizeKbLayout(settings.keyboardLayout);
 }
 
 function activeKeycaps(): Record<string, KeycapOverride> {
@@ -828,8 +845,83 @@ function syncLightUI(): void {  const cfg = currentLight();
   renderLightColorControls();
 }
 
-function syncNameTagEditor(): void {
-  const editor = document.getElementById('nametag-editor') as HTMLDivElement | null;
+// ---- Gamepad → virtual key/mouse bridge ----
+const GP_BTN = { A: 1 << 0, B: 1 << 1, X: 1 << 2, Y: 1 << 3, LB: 1 << 4, RB: 1 << 5,
+  UP: 1 << 6, DOWN: 1 << 7, LEFT: 1 << 8, RIGHT: 1 << 9, START: 1 << 10, BACK: 1 << 11 } as const;
+// Buttons map to letter VKs so the pet types; dpad maps to arrow VKs.
+const GP_BUTTON_VK: Array<[number, number]> = [
+  [GP_BTN.A, 0x41], [GP_BTN.B, 0x42], [GP_BTN.X, 0x43], [GP_BTN.Y, 0x44],
+  [GP_BTN.LB, 0x51], [GP_BTN.RB, 0x52], [GP_BTN.BACK, 0x1B], [GP_BTN.START, 0x0D],
+  [GP_BTN.UP, 0x26], [GP_BTN.DOWN, 0x28], [GP_BTN.LEFT, 0x25], [GP_BTN.RIGHT, 0x27],
+];
+let gpPrevButtons = 0;
+let gpPrevLt = false;
+let gpPrevRt = false;
+let gpActive = false;
+
+function gpKeyDown(vk: number): void {
+  if (active3d && engine3d) engine3d.onKeyDown(vk, false);
+  else engine.onKeyDown(vk, false);
+}
+function gpKeyUp(vk: number): void {
+  if (active3d && engine3d) engine3d.onKeyUp(vk);
+  else engine.onKeyUp(vk);
+}
+function gpMouseMove(nx: number, ny: number): void {
+  if (active3d && engine3d) engine3d.onGlobalMouseMove(nx, ny);
+  else engine.onGlobalMouseMove(nx, ny);
+}
+
+function handleGamepadState(st: GamepadState): void {
+  const nowActive = Boolean(st.active);
+  if (nowActive !== gpActive) {
+    gpActive = nowActive;
+    if (active3d && engine3d) engine3d.setGameActive(nowActive || gameActive);
+  }
+  if (!nowActive) return;
+  const buttons = st.buttons & 0xffff;
+  const pressed = buttons & ~gpPrevButtons;
+  const released = gpPrevButtons & ~buttons;
+  gpPrevButtons = buttons;
+
+  for (const [bit, vk] of GP_BUTTON_VK) {
+    if (pressed & bit) gpKeyDown(vk);
+    if (released & bit) gpKeyUp(vk);
+  }
+
+  const ltNow = st.lt > 0.35;
+  const rtNow = st.rt > 0.35;
+  if (ltNow !== gpPrevLt) {
+    if (ltNow) gpKeyDown(0x20); else gpKeyUp(0x20);
+    gpPrevLt = ltNow;
+  }
+  if (rtNow !== gpPrevRt) {
+    if (rtNow) gpKeyDown(0x0D); else gpKeyUp(0x0D);
+    gpPrevRt = rtNow;
+  }
+
+  // Right stick nudges the mouse pointer so the pet's eyes/paws track it.
+  if (Math.abs(st.rx) > 0.15 || Math.abs(st.ry) > 0.15) {
+    const nx = Math.max(0, Math.min(1, 0.5 + st.rx * 0.5));
+    const ny = Math.max(0, Math.min(1, 0.5 + st.ry * 0.5));
+    gpMouseMove(nx, ny);
+  }
+}
+
+function normalizeOpacity(v: number | undefined): number {  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+  const n = v >= 10 && v <= 100 ? v / 100 : v;
+  return Math.max(0.2, Math.min(1, n));
+}
+
+function applyPetOpacity(): void {  const op = normalizeOpacity(settings.opacity);
+  document.documentElement.style.setProperty('--pet-opacity', String(op));
+  const slider = document.getElementById('opacity-slider') as HTMLInputElement | null;
+  const valueEl = document.getElementById('opacity-value');
+  if (slider && document.activeElement !== slider) slider.value = String(Math.round(op * 100));
+  if (valueEl) valueEl.textContent = Math.round(op * 100) + '%';
+}
+
+function syncNameTagEditor(): void {  const editor = document.getElementById('nametag-editor') as HTMLDivElement | null;
   const cfg = settings.catNameTag;
   const enabled = cfg?.enabled === true;
   if (editor) editor.hidden = !enabled;
@@ -903,7 +995,7 @@ function syncMenuUI(): void {
     updateScaleSliderVisual(settings.scale);
   }
 
-  const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+  const kbLayout: KeyboardLayoutId = normalizeKbLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   const kbScale = clampKeyboardScale(
     kbLayout === '108' ? settings.keyboardScale108 : settings.keyboardScale65,
@@ -933,6 +1025,7 @@ function syncMenuUI(): void {
     btn.classList.toggle('active', btn.dataset.nametag === (on ? 'on' : 'off'));
   });
   syncNameTagEditor();
+  applyPetOpacity();
   document.querySelectorAll<HTMLButtonElement>('[data-tailmode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tailmode === (settings.tailKeyMode ?? 'smart'));
   });
@@ -1660,14 +1753,14 @@ async function bootstrap(): Promise<void> {
 
   if (kbScaleSliderEl) {
     kbScaleSliderEl.addEventListener('input', () => {
-      const layout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+      const layout: KeyboardLayoutId = normalizeKbLayout(settings.keyboardLayout);
       const pct = Number(kbScaleSliderEl.value);
       updateKbScaleVisual(layout, pct / 100);
       engine.setKeyboardScale(pct / 100);
       pushHitRegions();
     });
     kbScaleSliderEl.addEventListener('change', () => {
-      const layout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+      const layout: KeyboardLayoutId = normalizeKbLayout(settings.keyboardLayout);
       const scale = clampKeyboardScale(Number(kbScaleSliderEl.value) / 100, layout);
       void applySettingsPatch(
         layout === '108' ? { keyboardScale108: scale } : { keyboardScale65: scale },
@@ -1678,7 +1771,7 @@ async function bootstrap(): Promise<void> {
   if (kbScaleValueEl) {
     kbScaleValueEl.addEventListener('click', (e) => {
       e.stopPropagation();
-      const layout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+      const layout: KeyboardLayoutId = normalizeKbLayout(settings.keyboardLayout);
       const def = defaultKeyboardScale(layout);
       updateKbScaleVisual(layout, def);
       engine.setKeyboardScale(def);
@@ -1784,6 +1877,15 @@ async function bootstrap(): Promise<void> {
     document.getElementById('sound-volume-value')!.textContent = soundVolume.value + '%';
   });
   soundVolume?.addEventListener('change', () => void applySettingsPatch({ inputSound: settings.inputSound }));
+
+  const opacitySlider = document.getElementById('opacity-slider') as HTMLInputElement | null;
+  opacitySlider?.addEventListener('input', () => {
+    settings.opacity = Number(opacitySlider.value) / 100;
+    applyPetOpacity();
+  });
+  opacitySlider?.addEventListener('change', () => {
+    void applySettingsPatch({ opacity: normalizeOpacity(Number(opacitySlider.value) / 100) });
+  });
 
   syncModelLibrary = setupModelLibrary({
     current: () => ({ cat: catList.find(c => c.id === settings.catBreed), mode: webgl3dUnavailable ? '2d' : effectiveMode() }),
@@ -2023,6 +2125,10 @@ async function bootstrap(): Promise<void> {
     engine3d?.setHeadphones(shouldWearHeadphonesNow());
   });
 
+  await safeListen<GamepadState>('kuro-gamepad', (ev) => {
+    handleGamepadState(ev.payload);
+  });
+
   await safeListen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     inputSounds.setPrivacy(privacyActive);
@@ -2154,7 +2260,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const kbLayoutAttr = target.dataset.kblayout;
-    if (kbLayoutAttr === '65' || kbLayoutAttr === '108') {
+    if (kbLayoutAttr === '65' || kbLayoutAttr === '108' || kbLayoutAttr === 'macbook') {
       void applySettingsPatch({ keyboardLayout: kbLayoutAttr });
       closeContextMenu();
       return;

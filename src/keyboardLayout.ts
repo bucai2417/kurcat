@@ -1,4 +1,6 @@
-export type KeyboardLayoutId = '65' | '108';
+import { MACBOOK_LAYOUT } from './macbookLayout';
+
+export type KeyboardLayoutId = '65' | '108' | 'macbook';
 
 export interface KeySpec {
   id: string;
@@ -240,14 +242,16 @@ export const KEYBOARD_LAYOUTS: Record<KeyboardLayoutId, KeyboardLayoutDef> = {
     totalRows: 6.25,
     keys: KEYBOARD_KEYS_108,
   },
+  'macbook': MACBOOK_LAYOUT,
 };
 
 const vkLookups: Record<KeyboardLayoutId, Map<number, KeySpec>> = {
   '65': new Map<number, KeySpec>(),
   '108': new Map<number, KeySpec>(),
+  'macbook': new Map<number, KeySpec>(),
 };
 
-for (const layoutId of ['65', '108'] as const) {
+for (const layoutId of ['65', '108', 'macbook'] as const) {
   for (const key of KEYBOARD_LAYOUTS[layoutId].keys) {
     for (const vk of key.vkCodes) {
       vkLookups[layoutId].set(vk, key);

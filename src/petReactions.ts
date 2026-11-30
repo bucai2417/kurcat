@@ -86,6 +86,9 @@ export function propReactionPose(kind: PropKind | null, age: number): ReactionPo
   } else if (kind === 'pudding') {
     p.pitch = 0.07 * a; p.roll = Math.sin(age * 4) * 0.10 * a;
     p.squint = 0.8 * a; p.paw = 'cheek'; p.mark = 'heart';
+  } else if (kind === 'treat') {
+    p.pitch = 0.06 * a; p.roll = Math.sin(age * 5) * 0.08 * a;
+    p.squint = 0.85 * a; p.paw = 'cheek'; p.mark = 'heart';
   }
   return p;
 }

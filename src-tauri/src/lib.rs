@@ -12,6 +12,7 @@ mod input_hook;
 mod obs;
 mod agent_companion;
 mod companion_hooks;
+mod gamepad;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
@@ -580,6 +581,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, patch: serde_json
     let mut patch: AppSettings = serde_json::from_value(merged).map_err(|err| err.to_string())?;
     crate::config::normalize_accessories(&mut patch.desk_accessories);
     patch.scale = patch.scale.clamp(0.20, 1.50);
+    patch.opacity = crate::config::normalize_opacity(patch.opacity);
     patch.idle_delay_sec = if patch.idle_delay_sec.is_finite() {
         patch.idle_delay_sec.clamp(2.0, 120.0)
     } else {
@@ -2336,6 +2338,7 @@ pub fn run() {
                 settings_for_setup.clone(),
                 paused_for_setup.clone(),
             );
+            gamepad::start_gamepad_watcher(handle.clone(), paused_for_setup.clone());
             start_hit_test_loop(
                 handle.clone(),
                 settings_for_setup,

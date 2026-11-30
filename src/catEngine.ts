@@ -1864,6 +1864,7 @@ export class KuroCatEngine {
       boba: { shape: 'pearl', colors: ['#3b2418', '#5a3a26', '#c9a887'], rise: -22, spread: 14 },
       energy: { shape: 'spark', colors: ['#c9ff4d', '#00e5ff', '#ffffff'], rise: -46, spread: 16 },
       pudding: { shape: 'heart', colors: ['#ff6b9d', '#ff9ec4', '#ffd166'], rise: -42, spread: 12 },
+      treat: { shape: 'heart', colors: ['#ffd166', '#ff9ec4', '#dbb592'], rise: -38, spread: 12 },
     };
     const spec = cfg[kind];
     for (let i = 0; i < count; i++) {
@@ -1993,7 +1994,7 @@ export class KuroCatEngine {
     const dir = a.side === 'right' ? 1 : -1;
     const look = propLook(this.propConfig.kind);
     const cupH = look.height;
-    const isEat = this.propConfig.kind === 'pudding';
+    const isEat = this.propConfig.kind === 'pudding' || this.propConfig.kind === 'treat';
     const shoulder = this.getDrinkShoulder(a.side);
     const ph = this.drinker.phase;
     const p = this.drinker.phaseProgress;
@@ -2149,6 +2150,11 @@ export class KuroCatEngine {
         { emoji: '🍮', text: '再来一口' },
         { emoji: '🍮', text: '软乎乎' },
       ],
+      treat: [
+        { emoji: '🐟', text: '好吃！' },
+        { emoji: '🐟', text: '舔舔～' },
+        { emoji: '🐟', text: '再来一条' },
+      ],
     };
     const list = table[kind] ?? table.coffee;
     const pick = list[Math.floor(Math.random() * list.length)];
@@ -2165,6 +2171,7 @@ export class KuroCatEngine {
       boba: ['satisfied', 'satisfied', 'lick', 'happy'],
       energy: ['happy', 'happy', 'shake', 'satisfied'],
       pudding: ['lick', 'lick', 'satisfied', 'happy'],
+      treat: ['lick', 'lick', 'satisfied', 'happy'],
     };
     const pool = pools[kind] ?? ['satisfied'];
     const pick = pool[Math.floor(Math.random() * pool.length)];

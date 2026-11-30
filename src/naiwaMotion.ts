@@ -27,9 +27,9 @@ export function drinkMotion(drink?: NaiwaDrink) {
     p.swallow = (pulse(.32) + pulse(.72)) * smooth(0, .12, u) * (1 - smooth(.90, 1, u));
   }
   p.burp = drink.phase === 'rest' ? drink.reaction.burp : 0;
-  const aperture = drink.kind === 'boba' ? .30 : drink.kind === 'pudding' ? .78 : .62;
+  const aperture = drink.kind === 'boba' ? .30 : drink.kind === 'pudding' ? .78 : drink.kind === 'treat' ? .72 : .62;
   p.open = Math.max(aperture * p.sip * (1 - .20 * p.swallow), p.burp * .92);
-  p.squint = Math.max(p.sip * (drink.kind === 'pudding' ? .50 : .20), drink.reaction.squint);
+  p.squint = Math.max(p.sip * (drink.kind === 'pudding' || drink.kind === 'treat' ? .50 : .20), drink.reaction.squint);
   return p;
 }
 export function waveMotion(age: number) {

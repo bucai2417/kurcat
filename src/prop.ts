@@ -1,5 +1,31 @@
-export type PropKind = 'cola' | 'coffee' | 'boba' | 'energy' | 'pudding';
+export type PropKind = 'cola' | 'coffee' | 'boba' | 'energy' | 'pudding' | 'treat';
 export type PropSide = 'left' | 'right' | 'auto';
+
+/** Flavour of the lickable cat treat (猫条). */
+export type TreatFlavor = 'tuna' | 'chicken' | 'salmon' | 'bonito';
+
+export interface TreatFlavorSpec {
+  id: TreatFlavor;
+  name: string;
+  icon: string;
+  tubePrimary: string;
+  tubeDark: string;
+  tubeLight: string;
+  stripeColor: string;
+  pureeColor: string;
+  pureeSpeck: string;
+}
+
+export const TREAT_FLAVORS: Record<TreatFlavor, TreatFlavorSpec> = {
+  tuna: { id: 'tuna', name: '金枪鱼猫条', icon: '🐟', tubePrimary: '#bf4c54', tubeDark: '#872f37', tubeLight: '#e39ca0', stripeColor: '#d4b072', pureeColor: '#dbb592', pureeSpeck: '#be916c' },
+  chicken: { id: 'chicken', name: '鲜鸡肉猫条', icon: '🍗', tubePrimary: '#cc853b', tubeDark: '#91571e', tubeLight: '#e9c08e', stripeColor: '#d8b97c', pureeColor: '#e6cca6', pureeSpeck: '#c8aa7f' },
+  salmon: { id: 'salmon', name: '三文鱼猫条', icon: '🍣', tubePrimary: '#cf776e', tubeDark: '#974a42', tubeLight: '#ebbcb6', stripeColor: '#dbb884', pureeColor: '#e4b79a', pureeSpeck: '#c79374' },
+  bonito: { id: 'bonito', name: '海盐鲣鱼猫条', icon: '🌊', tubePrimary: '#4d7c9e', tubeDark: '#2f5370', tubeLight: '#97bad4', stripeColor: '#c9b385', pureeColor: '#d8bc9a', pureeSpeck: '#b89874' },
+};
+
+export const TREAT_FLAVOR_LIST: readonly TreatFlavorSpec[] = [
+  TREAT_FLAVORS.tuna, TREAT_FLAVORS.chicken, TREAT_FLAVORS.salmon, TREAT_FLAVORS.bonito,
+];
 
 export interface PropConfig {
   enabled: boolean;
@@ -9,6 +35,8 @@ export interface PropConfig {
   /** Seconds between automatic sips, inclusive range. */
   sipIntervalMin: number;
   sipIntervalMax: number;
+  /** Selected flavour when kind === 'treat'. */
+  treatFlavor: TreatFlavor;
 }
 
 export type PropMood = 'jittery' | 'content' | 'burp' | 'hyper' | 'bliss';
@@ -26,6 +54,7 @@ export const PROP_KINDS: Array<{
   { id: 'boba', label: '奶茶', emoji: '🧋', mood: 'content', moodLabel: '满足摇摆' },
   { id: 'energy', label: '能量饮', emoji: '⚡', mood: 'hyper', moodLabel: '眼睛发亮' },
   { id: 'pudding', label: '布丁', emoji: '🍮', mood: 'bliss', moodLabel: '眯眼腮红' },
+  { id: 'treat', label: '猫条', emoji: '🐟', mood: 'bliss', moodLabel: '舔食满足' },
 ];
 
 export const PROP_SIDES: Array<{ id: PropSide; label: string }> = [
@@ -41,6 +70,7 @@ export const DEFAULT_PROP: PropConfig = {
   autoSip: true,
   sipIntervalMin: 45,
   sipIntervalMax: 110,
+  treatFlavor: 'tuna',
 };
 
 /** Mood that a given drink produces once it is finished. */
@@ -64,6 +94,8 @@ export function normalizePropConfig(raw: unknown): PropConfig {
     autoSip: typeof src.autoSip === 'boolean' ? src.autoSip : DEFAULT_PROP.autoSip,
     sipIntervalMin: min,
     sipIntervalMax: max,
+    treatFlavor: (['tuna', 'chicken', 'salmon', 'bonito'] as const).includes(src.treatFlavor as TreatFlavor)
+      ? (src.treatFlavor as TreatFlavor) : DEFAULT_PROP.treatFlavor,
   };
 }
 

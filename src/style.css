@@ -45,6 +45,7 @@ html.win7-ulw-mode .update-toast {
   width: 100vw;
   height: 100vh;
   background: transparent;
+  opacity: var(--pet-opacity, 1);
 }
 
 /* 3D engine canvas: stacked on top of the 2D one; only one is ever visible. */
@@ -55,6 +56,7 @@ html.win7-ulw-mode .update-toast {
   width: 100vw;
   height: 100vh;
   background: transparent;
+  opacity: var(--pet-opacity, 1);
 }
 
 #pet-canvas-3d.hidden,

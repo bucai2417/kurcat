@@ -62,6 +62,16 @@ const LOOKS: Record<PropKind, PropLook> = {
     width: 30,
     height: 24,
   },
+  treat: {
+    body: '#bf4c54',
+    bodyDark: '#872f37',
+    accent: '#d4b072',
+    liquid: '#dbb592',
+    liquidDark: '#be916c',
+    label: '',
+    width: 16,
+    height: 46,
+  },
 };
 
 export interface PropRenderState {
@@ -119,6 +129,9 @@ export function drawProp(ctx: CanvasRenderingContext2D, st: PropRenderState): vo
       break;
     case 'coffee':
       drawCoffee(ctx, look, st);
+      break;
+    case 'treat':
+      drawTreat(ctx, look, st);
       break;
     default:
       drawCan(ctx, look, st);
@@ -315,6 +328,43 @@ function drawPudding(ctx: CanvasRenderingContext2D, look: PropLook, st: PropRend
   ctx.beginPath();
   ctx.arc(0, -bodyH - 1.2, 2.2, 0, Math.PI * 2);
   ctx.fillStyle = '#d1345b';
+  ctx.fill();
+}
+
+/** Slim lickable cat-treat tube (猫条): squeezes puree at the tip, shortens as it is licked. */
+function drawTreat(ctx: CanvasRenderingContext2D, look: PropLook, st: PropRenderState): void {
+  const w = look.width;
+  const lvl = Math.max(0.12, Math.min(1, st.level));
+  const h = look.height * (0.55 + 0.45 * lvl);
+  const top = -h;
+
+  // Tube body with soft vertical gradient
+  const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+  grad.addColorStop(0, look.bodyDark);
+  grad.addColorStop(0.42, look.body);
+  grad.addColorStop(0.7, look.body);
+  grad.addColorStop(1, look.bodyDark);
+  ctx.fillStyle = grad;
+  roundRect(ctx, -w / 2, top, w, h, w * 0.42);
+  ctx.fill();
+
+  // Gold accent stripe near the top
+  ctx.fillStyle = look.accent;
+  ctx.fillRect(-w / 2 + 1, top + h * 0.16, w - 2, Math.max(1.5, h * 0.05));
+
+  // Squeezed puree dollop at the tip
+  ctx.beginPath();
+  ctx.ellipse(0, top + 1.5, w * 0.34, 3.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = look.liquid;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, top - 1, 2.0, 0, Math.PI * 2);
+  ctx.fillStyle = look.liquidDark;
+  ctx.fill();
+
+  // Bottom cap
+  ctx.fillStyle = look.bodyDark;
+  roundRect(ctx, -w / 2 + 0.5, -3, w - 1, 3, 1.2);
   ctx.fill();
 }
 
