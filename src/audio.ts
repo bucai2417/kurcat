@@ -1,3 +1,12 @@
+// Mirrors src/handoverLite/yowl.json (inlined to avoid a JSON import in the test loader chain).
+const SIAMESE_YOWL = {
+  cueSeconds: 0.76,
+  sourceRate: 22050,
+  leftCenter: 28082,
+  rightCenter: 57802,
+  crossfadeSamples: 224,
+} as const;
+
 export class CatAudio {
   private ctx: AudioContext | null = null;
   private enabled = true;
@@ -9,10 +18,20 @@ export class CatAudio {
   private purrSampleSource: AudioBufferSourceNode | null = null;
   private purrSampleDecode: Promise<void> | null = null;
   private purrSampleFailed = false;
+  // Handover (老吴换班) yowl recording playback
+  private yowlBuffer: AudioBuffer | null = null;
+  private shortYowlBuffer: AudioBuffer | null = null;
+  private yowlDecodePromise: Promise<void> | null = null;
+  private yowlDecodeFailedCtx: AudioContext | null = null;
+  private yowlSource: AudioBufferSourceNode | null = null;
+  private yowlGain: GainNode | null = null;
+  private yowlRequest = 0;
+  private handoverOut: GainNode | null = null;
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
+      this.stopHandoverYowl();
       this.currentIntensity = 0;
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -263,6 +282,149 @@ export class CatAudio {
       }
     } catch {
       // Autoplay blocked or audio graph unavailable — stay silent.
+    }
+  }
+
+  // ---- Handover (老吴换班) yowl recording ----
+  private getReadyContext(): AudioContext | null {
+    if (!this.enabled) return null;
+    const ctx = this.getContext();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  /** Independent output node for handover yowl so the purr masterGain (muted to 0 when idle) never silences it. */
+  private getMasterOutput(ctx: AudioContext): AudioNode {
+    if (!this.handoverOut) {
+      this.handoverOut = ctx.createGain();
+      this.handoverOut.gain.value = 1;
+      this.handoverOut.connect(ctx.destination);
+    }
+    return this.handoverOut;
+  }
+
+  private static async fetchAudioArrayBuffer(url: string): Promise<ArrayBuffer> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`audio fetch ${res.status}`);
+    return res.arrayBuffer();
+  }
+
+  public prewarmHandoverYowl(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    this.prewarmHandoverYowlBuffer(ctx);
+  }
+
+  private prewarmHandoverYowlBuffer(ctx: AudioContext): void {
+    if (this.yowlBuffer || this.yowlDecodePromise || this.yowlDecodeFailedCtx === ctx) return;
+    const targetCtx = ctx;
+    const task = (async () => {
+      try {
+        const url = new URL('./assets/audio/handover_yowl.mp3', import.meta.url).href;
+        const ab = await CatAudio.fetchAudioArrayBuffer(url);
+        const decoded = await targetCtx.decodeAudioData(ab);
+        if (this.ctx !== targetCtx) return;
+        this.yowlBuffer = decoded;
+      } catch {
+        if (this.ctx === targetCtx) this.yowlDecodeFailedCtx = targetCtx;
+      }
+    })().catch(() => {}).finally(() => {
+      if (this.yowlDecodePromise === task) this.yowlDecodePromise = null;
+    });
+    this.yowlDecodePromise = task;
+  }
+
+  public stopHandoverYowl(): void {
+    this.yowlRequest++;
+    const src = this.yowlSource;
+    const gain = this.yowlGain;
+    this.yowlSource = null;
+    this.yowlGain = null;
+    if (src) {
+      try { src.onended = null; src.stop(); src.disconnect(); } catch { /* already stopped */ }
+    }
+    if (gain) {
+      try { gain.disconnect(); } catch { /* ignore */ }
+    }
+  }
+
+  // Join the two quiet troughs around the repeated middle calls (source-sample positions at any device rate).
+  private shortYowl(ctx: AudioContext, full: AudioBuffer): AudioBuffer {
+    if (this.shortYowlBuffer) return this.shortYowlBuffer;
+    const { sourceRate, leftCenter, rightCenter, crossfadeSamples } = SIAMESE_YOWL;
+    const ratio = full.sampleRate / sourceRate;
+    const left = Math.round((leftCenter - crossfadeSamples / 2) * ratio);
+    const right = Math.round((rightCenter - crossfadeSamples / 2) * ratio);
+    const fade = Math.round(crossfadeSamples * ratio);
+    const result = ctx.createBuffer(full.numberOfChannels, full.length - (right - left), full.sampleRate);
+    for (let channel = 0; channel < full.numberOfChannels; channel++) {
+      const input = full.getChannelData(channel);
+      const output = result.getChannelData(channel);
+      output.set(input.subarray(0, left));
+      for (let i = 0; i < fade; i++) {
+        const blend = (1 - Math.cos(Math.PI * i / (fade - 1))) / 2;
+        output[left + i] = input[left + i] * (1 - blend) + input[right + i] * blend;
+      }
+      output.set(input.subarray(right + fade), left + fade);
+    }
+    this.shortYowlBuffer = result;
+    return result;
+  }
+
+  private playDecodedYowlBuffer(ctx: AudioContext, recording: AudioBuffer, shortTake: boolean): void {
+    const buf = shortTake ? this.shortYowl(ctx, recording) : recording;
+    const offset = 0.03;
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.46, t0 + 0.006);
+    gain.gain.setValueAtTime(0.46, t0 + Math.max(0.05, buf.duration - offset - 0.14));
+    gain.gain.linearRampToValueAtTime(0.0001, t0 + buf.duration - offset);
+    src.connect(gain);
+    gain.connect(this.getMasterOutput(ctx));
+    this.yowlSource = src;
+    this.yowlGain = gain;
+    src.onended = () => {
+      if (this.yowlSource === src) {
+        this.yowlSource = null;
+        this.yowlGain = null;
+      }
+      try { src.disconnect(); gain.disconnect(); } catch { /* ignore */ }
+    };
+    src.start(t0, offset);
+  }
+
+  /** Start the recorded warble on the first tail contact. Silently no-ops if the clip is unavailable. */
+  public playHandoverSquabble(
+    _newSpecies: 'cat' | 'other' = 'cat',
+    _oldSpecies: 'cat' | 'other' = 'cat',
+    recording: 'full' | 'short' = 'full',
+  ): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    this.stopHandoverYowl();
+    const request = this.yowlRequest;
+    try {
+      if (this.yowlBuffer) {
+        this.playDecodedYowlBuffer(ctx, this.yowlBuffer, recording === 'short');
+        return;
+      }
+      if (this.yowlDecodeFailedCtx !== ctx) {
+        this.prewarmHandoverYowlBuffer(ctx);
+        const pending = this.yowlDecodePromise;
+        if (pending) {
+          void pending.then(() => {
+            if (this.yowlRequest === request && this.enabled && this.ctx === ctx && this.yowlBuffer) {
+              this.playDecodedYowlBuffer(ctx, this.yowlBuffer, recording === 'short');
+            }
+          });
+        }
+      }
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware.
     }
   }
 }

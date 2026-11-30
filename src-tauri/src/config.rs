@@ -461,6 +461,13 @@ pub struct AppSettings {
     /// White MacBook keyboard finish (only meaningful when keyboard_layout == "macbook").
     #[serde(default)]
     pub white_keyboard: bool,
+    /// Enable the 老吴换班 (Siamese cast handover) animation when switching between built-in cats.
+    #[serde(default = "default_lao_wu_handover")]
+    pub lao_wu_handover: bool,
+}
+
+fn default_lao_wu_handover() -> bool {
+    true
 }
 
 fn default_live_chroma_color() -> String {
@@ -616,6 +623,7 @@ impl Default for AppSettings {
             live_chroma_color: default_live_chroma_color(),
             live_hide_pet: false,
             white_keyboard: false,
+            lao_wu_handover: default_lao_wu_handover(),
         }
     }
 }

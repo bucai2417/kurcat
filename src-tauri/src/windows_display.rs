@@ -372,6 +372,8 @@ fn update_placement(app: &AppHandle, window: &WebviewWindow, displays: &[Display
 }
 
 pub fn refresh_placement(app: &AppHandle) {
+    // A display/DPI change invalidates any active handover stage width; restore at the new DPI.
+    crate::handover_stage::dpi_changed(app);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window("main") {

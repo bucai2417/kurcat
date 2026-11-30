@@ -21,6 +21,7 @@ import { KuroCatEngine, type KeyboardOrientation, type TailKeyMode, DEFAULT_TAIL
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import { AgentCompanionController, type AgentCompanionEvent } from './agentCompanion';
 import { createAgentTarget } from './agentTargetAdapter';
+import type { HandoverStageHost, HandoverStageGeometry } from './handoverStage';
 import {
   DEFAULT_CAT_NAME_TAG,
   isNameTagMaterial,
@@ -123,6 +124,7 @@ interface AppSettings {
   liveChromaColor: string;
   liveHidePet: boolean;
   whiteKeyboard: boolean;
+  laoWuHandover: boolean;
 }
 
 type InputEvent =
@@ -239,6 +241,7 @@ let settings: AppSettings = {
   liveChromaColor: 'blue',
   liveHidePet: false,
   whiteKeyboard: false,
+  laoWuHandover: true,
 };
 
 let gameActive = false;
@@ -270,9 +273,20 @@ const btnToastOpenEl = document.getElementById('btn-toast-open') as HTMLButtonEl
 const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButtonElement;
 const engine = new KuroCatEngine(canvas, { embedded });
 
+// Handover stage host: only on real Windows Tauri (widens the window for the cast swap film).
+const isWindowsPlatform = (): boolean => /Win/i.test(navigator.platform) || /Windows/i.test(navigator.userAgent);
+const stageHost: HandoverStageHost | undefined =
+  !isPreview && isWindowsPlatform()
+    ? {
+        begin: async (stageId: number) => invoke<HandoverStageGeometry>('begin_handover_stage', { stageId }),
+        end: async (stageId: number) => { await invoke('end_handover_stage', { stageId }); },
+      }
+    : undefined;
+
 // ---- 3D engine (lazy-loaded; the 2D engine above is never touched) ----
 const canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement | null;
 let engine3d: KuroCatEngine3D | null = null;
+let lastSyncedCatId: string | null = null;
 let loading3dPromise: Promise<void> | null = null;
 let webgl3dUnavailable = false;
 let active3d = false;
@@ -338,7 +352,15 @@ function syncEngine3DState(): void {
 
   engine3d.showKeyBubbles = settings.showKeyBubbles;
   engine3d.setRenderStyle('3d');
-  if (activeCat) engine3d.transitionToSkin(activeCat);
+  if (activeCat) {
+    if (activeCat.id !== lastSyncedCatId) {
+      lastSyncedCatId = activeCat.id;
+      engine3d.transitionToSkin(activeCat);
+    } else if (!engine3d.isHandoverActive()) {
+      // Same cat, unrelated settings change: apply directly without disturbing a running handover.
+      engine3d.setCatSkin(activeCat);
+    }
+  }
   engine3d.setCollar(collar);
   engine3d.setHeadphones(shouldWearHeadphonesNow());
   if (settings.catNameTag) engine3d.setNameTag(settings.catNameTag);
@@ -396,7 +418,7 @@ function activateRenderEngine(): void {
     loading3dPromise = import('./catEngine3d')
       .then(({ KuroCatEngine3D }) => {
         if (!canvas3d) return;
-        engine3d = new KuroCatEngine3D(canvas3d, { embedded });
+        engine3d = new KuroCatEngine3D(canvas3d, { embedded, stageHost });
         window.addEventListener('resize', () => engine3d?.resize());
         activateRenderEngine();
         consumeIdleRequest();
@@ -996,6 +1018,7 @@ function syncMenuUI(): void {
   setCheck('chk-bubbles', settings.showKeyBubbles);
   setCheck('chk-lock', settings.clickThroughLocked);
   setCheck('chk-sound', settings.soundEnabled);
+  setCheck('chk-lao-wu', settings.laoWuHandover !== false);
   setCheck('chk-top', settings.alwaysOnTop);
   setCheck('chk-autostart', settings.autostart);
   setCheck('chk-mcp', settings.mcpEnabled);
@@ -1196,6 +1219,9 @@ function consumeIdleRequest(): void {
   else engine.triggerIdleAction(kind);
 }
 function pushHitRegions(): void {
+  // Freeze hit regions while the window is widened for the handover stage; the extra transparent
+  // area must not become draggable, and the base-window regions stay valid (Rust clamps via hit_width).
+  if (engine3d?.isHandoverStageActive()) return;
   // In 3D the framing differs completely from the 2D desk layout; using the 2D
   // regions marked the whole model as click-through, so nothing was clickable.
   const regions = active3d && engine3d ? engine3d.getHitRegions() : engine.getHitRegions();
@@ -2174,6 +2200,10 @@ async function bootstrap(): Promise<void> {
     engine3d?.setPeekEdge?.(edge);
   });
 
+  await safeListen<{ stageId: number }>('kuro-handover-stage-cancelled', (ev) => {
+    engine3d?.onDesktopStageCancelled(ev.payload.stageId);
+  });
+
   await safeListen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     inputSounds.setPrivacy(privacyActive);
@@ -2403,6 +2433,9 @@ async function bootstrap(): Promise<void> {
         break;
       case 'toggle-sound':
         void applySettingsPatch({ soundEnabled: !settings.soundEnabled });
+        break;
+      case 'toggle-lao-wu-handover':
+        void applySettingsPatch({ laoWuHandover: !settings.laoWuHandover });
         break;
       case 'toggle-top':
         void applySettingsPatch({ alwaysOnTop: !settings.alwaysOnTop });

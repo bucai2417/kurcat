@@ -13,6 +13,7 @@ mod obs;
 mod agent_companion;
 mod companion_hooks;
 mod gamepad;
+mod handover_stage;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
@@ -633,6 +634,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, patch: serde_json
     set_pet_always_on_top(&app, patch.always_on_top);
     if let Some(win) = app.get_webview_window("main") {
         if size_changed {
+            // A resize re-anchors the window bottom-right and would clobber an active handover
+            // stage width; cancel the handover so the resize wins cleanly.
+            handover_stage::cancel(&app);
             if let Some((nx, ny)) = resize_window_anchored_bottom_right(
                 &win,
                 &patch.keyboard_layout,
@@ -949,6 +953,7 @@ fn save_window_pos(app: AppHandle, state: State<'_, AppState>) {
 
 #[tauri::command]
 fn reset_position(app: AppHandle) {
+    handover_stage::cancel(&app);
     reset_window_position(&app);
 }
 
@@ -1023,6 +1028,7 @@ pub fn reload_and_emit_all(app: &AppHandle) {
     let _ = display_changed;
     if let Some(win) = app.get_webview_window("main") {
         if size_changed {
+            handover_stage::cancel(app);
             let _ = resize_window_anchored_bottom_right(
                 &win,
                 &disk_settings.keyboard_layout,
@@ -1717,7 +1723,11 @@ fn start_hit_test_loop(
             let Some((win_x, win_y, w, h)) = cached_rect else {
                 continue;
             };
-            let rx = (cx - win_x) as f64 / w;
+            // Edge/handover-stage expansion widens the window; clamp hit width back to the base
+            // window so the extra transparent stage area never becomes draggable/clickable.
+            let sf = win.scale_factor().unwrap_or(1.0);
+            let w_hit = handover_stage::hit_width(&app, sf, w).max(1.0);
+            let rx = (cx - win_x) as f64 / w_hit;
             let ry = (cy - win_y) as f64 / h;
             let inside = rx >= 0.0 && rx <= 1.0 && ry >= 0.0 && ry <= 1.0;
             // Settings only change on user action; re-read them on the same 200ms
@@ -1974,7 +1984,7 @@ fn start_hit_test_loop(
 }
 
 #[cfg(windows)]
-fn win_needs_win7_ulw() -> bool {
+pub(crate) fn win_needs_win7_ulw() -> bool {
     use std::sync::OnceLock;
     static NEEDS_ULW: OnceLock<bool> = OnceLock::new();
     *NEEDS_ULW.get_or_init(|| {
@@ -2274,6 +2284,7 @@ pub fn run() {
             paused_guard,
             hit_regions,
         })
+        .manage(handover_stage::HandoverStage::default())
         .setup(move |app| {
             let handle = app.handle().clone();
             let s = settings_for_setup.lock().unwrap().clone();
@@ -2379,6 +2390,7 @@ pub fn run() {
                 paused_for_setup.clone(),
             );
             gamepad::start_gamepad_watcher(handle.clone(), paused_for_setup.clone());
+            handover_stage::init_main_thread();
             start_hit_test_loop(
                 handle.clone(),
                 settings_for_setup,
@@ -2459,6 +2471,8 @@ pub fn run() {
             get_desk_skins,
             get_obs_url,
             sync_live_window,
+            handover_stage::begin_handover_stage,
+            handover_stage::end_handover_stage,
             get_game_active,
             get_mcp_config,
             get_agent_hooks_config,

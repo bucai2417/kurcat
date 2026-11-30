@@ -13,7 +13,11 @@ import { CatNameTag3D } from './catNameTag3d';
 import type { KeyboardOrientation, TailKeyMode } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS } from './catEngine';
 import { CastHandover } from './siameseHandover';
-import { isCastSkin, type CastId } from './handoverLite/cast';
+import { isCastSkin, castContact, type CastId } from './handoverLite/cast';
+import { HandoverStage, type HandoverStageHost } from './handoverStage';
+
+// Mirrors src/handoverLite/yowl.json cueSeconds (inlined to keep the JSON out of the test loader chain).
+const HANDOVER_YOWL_CUE_SECONDS = 0.76;
 import { catAudio } from './audio';
 import {
   FurShaderSystem,
@@ -562,6 +566,7 @@ export class KuroCatEngine3D {
   private nameTag3d: CatNameTag3D | null = null;
   private peekEdge: 'none' | 'left' | 'right' = 'none';
   private peekAmount = 0;
+  private readonly desktopStage?: HandoverStage;
   private film: {
     player: CastHandover;
     previous: CatSkinConfig;
@@ -839,10 +844,13 @@ export class KuroCatEngine3D {
   private readonly tmpArmOff = new THREE.Vector3();
   private readonly tmpFxPos = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; previewOnly?: boolean }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; previewOnly?: boolean; stageHost?: HandoverStageHost }) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
     this.previewOnly = Boolean(options?.previewOnly);
+    if (!this.embedded && options?.stageHost) {
+      this.desktopStage = new HandoverStage(options.stageHost, canvas, () => this.resize());
+    }
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -1558,6 +1566,26 @@ export class KuroCatEngine3D {
     const parent = this.canvas.parentElement;
     const w = Math.max(1, this.embedded ? parent?.clientWidth || 640 : window.innerWidth);
     const h = Math.max(1, this.embedded ? parent?.clientHeight || 420 : window.innerHeight);
+    const stage = this.desktopStage?.geometry;
+    if (!this.embedded && stage) {
+      // Handover stage: keep the base (pre-expansion) framing fixed and let the extra width
+      // render as the wide actor layer to the right, instead of re-centering the cat.
+      const baseViewport = petViewport(stage.baseWidth, stage.baseHeight, this.logicalSize.w, this.logicalSize.h, this.renderScale);
+      const box = { left: baseViewport.left, top: baseViewport.top, width: Math.max(1, w - baseViewport.left), height: Math.max(1, h - baseViewport.top) };
+      this.viewport = baseViewport;
+      this.renderer.setSize(box.width, box.height, false);
+      this.canvas.style.width = `${box.width}px`;
+      this.canvas.style.height = `${box.height}px`;
+      this.canvas.style.left = `${box.left}px`;
+      this.canvas.style.top = `${box.top}px`;
+      this.canvas.style.right = 'auto';
+      this.canvas.style.bottom = 'auto';
+      this.camera.setViewOffset(baseViewport.width, baseViewport.height, 0, 0, box.width, box.height);
+      this.camera.updateProjectionMatrix();
+      this.lastCamKey = '';
+      this.wakeRendering();
+      return;
+    }
     this.viewport = this.embedded
       ? { left: 0, top: 0, width: w, height: h }
       : petViewport(w, h, this.logicalSize.w, this.logicalSize.h, this.renderScale);
@@ -1569,6 +1597,7 @@ export class KuroCatEngine3D {
     this.canvas.style.top = `${box.top}px`;
     this.canvas.style.right = 'auto';
     this.canvas.style.bottom = 'auto';
+    this.camera.clearViewOffset();
     this.camera.aspect = box.width / box.height;
     this.camera.updateProjectionMatrix();
     this.lastCamKey = '';
@@ -1585,6 +1614,7 @@ export class KuroCatEngine3D {
   }
 
   public stop(): void {
+    void this.desktopStage?.end();
     this.resetWakeReaction();
     this.releaseInputs();
     this.idleAct = null;
@@ -1629,7 +1659,9 @@ export class KuroCatEngine3D {
     // 老吴换班 film playback: poll the cast handover and render its actor layer.
     if (this.film) {
       const film = this.film;
+      const previousFilmTime = film.player.currentTime;
       const state = film.player.poll(this.gameActive ? 30 : 50);
+      const filmTime = film.player.currentTime;
       if (this.handoverInterrupted()) {
         this.cancelHandover();
       } else if (state === 'failed' || !this.matchesCastView()) {
@@ -1642,6 +1674,11 @@ export class KuroCatEngine3D {
           film.visible = true;
           this.setSeatedCatVisible(false);
           film.player.mesh.visible = true;
+        }
+        // Fire the recorded yowl once the incoming paw reaches the tail contact.
+        if (!film.yowled && previousFilmTime >= castContact && filmTime >= HANDOVER_YOWL_CUE_SECONDS) {
+          film.yowled = true;
+          catAudio.playHandoverSquabble('cat', 'cat', 'short');
         }
         this.renderer.render(this.scene, this.camera);
         if (this.rafId !== frameId) return;
@@ -1816,6 +1853,16 @@ export class KuroCatEngine3D {
     return this.film !== null;
   }
 
+  /** True while the window is widened for the cast handover stage (hit regions should freeze). */
+  public isHandoverStageActive(): boolean {
+    return this.desktopStage?.geometry != null;
+  }
+
+  /** Called when the native stage was cancelled out from under us (e.g. DPI change). */
+  public onDesktopStageCancelled(id: number): void {
+    if (this.desktopStage?.owns(id)) this.cancelHandover();
+  }
+
   private handoverInterrupted(): boolean {
     return this.privacyMode || this.propPhase !== 'rest' || this.peekEdge !== 'none';
   }
@@ -1863,12 +1910,20 @@ export class KuroCatEngine3D {
       const pixelsPerWorldUnit = () =>
         (this.canvas.height * this.camera.projectionMatrix.elements[5]) /
         (2 * this.camera.position.distanceTo(this.camAnchor));
+      const stage = this.desktopStage;
       const player = new CastHandover(
         this.camAnchor,
         prevSkin.id as CastId,
         nextSkin.id as CastId,
         pixelsPerWorldUnit,
-        undefined,
+        stage
+          ? async (film) => {
+              const expanded = await stage.begin();
+              if (this.film?.player !== film) return false;
+              const g = stage.geometry;
+              return expanded && g !== null && g.width > g.baseWidth + 80 ? true : 'narrow';
+            }
+          : undefined,
         () => ({ collar: this.collarId, headphones: this.headsetOn }),
       );
       if (player.state !== 'failed') {
@@ -1877,6 +1932,7 @@ export class KuroCatEngine3D {
         this.asleep = false;
         this.idleAct = null;
         this.lastInput = this.elapsed;
+        catAudio.prewarmHandoverYowl();
         this.wakeRendering();
         return;
       }
@@ -1898,11 +1954,13 @@ export class KuroCatEngine3D {
     this.lastInput = this.elapsed;
   }
 
-  private releaseCastHandover(_allowYowlTail = false): void {
+  private releaseCastHandover(allowYowlTail = false): void {
     const film = this.film;
     if (!film) return;
     this.film = null;
     film.player.dispose();
+    void this.desktopStage?.end();
+    if (film.yowled && !allowYowlTail) catAudio.stopHandoverYowl();
     this.setSeatedCatVisible(true);
   }
 
