@@ -27,6 +27,13 @@
       .hidden {
         display: none !important;
       }
+      /* KuroCat Live chroma-key mode: override the transparent background so OBS can key it out. */
+      html[data-live='1'],
+      html[data-live='1'] body,
+      html[data-live='1'] #obs-canvas,
+      html[data-live='1'] #obs-canvas-3d {
+        background: var(--live-chroma, #0000ff) !important;
+      }
     </style>
   </head>
   <body>

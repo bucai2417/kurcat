@@ -582,6 +582,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, patch: serde_json
     crate::config::normalize_accessories(&mut patch.desk_accessories);
     patch.scale = patch.scale.clamp(0.20, 1.50);
     patch.opacity = crate::config::normalize_opacity(patch.opacity);
+    patch.live_chroma_color = crate::config::normalize_live_chroma_color(&patch.live_chroma_color);
     patch.idle_delay_sec = if patch.idle_delay_sec.is_finite() {
         patch.idle_delay_sec.clamp(2.0, 120.0)
     } else {
@@ -660,6 +661,45 @@ fn get_obs_url(state: State<'_, AppState>) -> String {
         s.obs_port
     };
     obs::obs_url(if port == 0 { 27421 } else { port })
+}
+
+/// Opens (or closes) the KuroCat Live chroma-key capture window — a borderless window loading
+/// `obs.html?live=1&chroma=<color>` with a solid blue/green/magenta background for OBS / Douyin /
+/// Kuaishou / Huya / Bilibili "Window Capture + Chroma Key".
+#[tauri::command]
+async fn sync_live_window(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let existing = app.get_webview_window("live");
+    if !enabled {
+        if let Some(w) = existing {
+            let _ = w.destroy();
+        }
+        return Ok(());
+    }
+    if let Some(w) = existing {
+        let _ = w.unminimize();
+        let _ = w.show();
+        return Ok(());
+    }
+    let (chroma, layout, kb_scale) = {
+        let state = app.state::<AppState>();
+        let s = state.settings.lock().unwrap();
+        (s.live_chroma_color.clone(), s.keyboard_layout.clone(), s.active_keyboard_scale())
+    };
+    let (lw, lh) = window_dimensions(&layout, 1.0, kb_scale);
+    let url = format!("obs.html?live=1&chroma={}", chroma);
+    tauri::WebviewWindowBuilder::new(&app, "live", tauri::WebviewUrl::App(url.into()))
+        .title("DIY-Cat Live")
+        .inner_size(lw, lh)
+        .min_inner_size(240.0, 170.0)
+        .decorations(false)
+        .resizable(true)
+        .transparent(false)
+        .shadow(false)
+        .always_on_top(false)
+        .skip_taskbar(false)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -2418,6 +2458,7 @@ pub fn run() {
             open_model_exports,
             get_desk_skins,
             get_obs_url,
+            sync_live_window,
             get_game_active,
             get_mcp_config,
             get_agent_hooks_config,

@@ -497,6 +497,15 @@
         <span class="menu-check" id="chk-autostart"></span>
       </button>
       <div class="menu-sep"></div>
+      <button class="menu-item" data-action="toggle-live" title="打开一个带纯色背景（蓝/绿/品红）的直播窗口，供 OBS / 抖音 / 快手 / 虎牙 / B 站「窗口采集 + 色键抠像」使用">
+        <span>KuroCat Live 直播窗口</span>
+        <span class="menu-check" id="chk-live"></span>
+      </button>
+      <div class="kb-pills" id="live-chroma-row" hidden aria-label="色键背景色">
+        <button class="kb-pill active" data-livechroma="blue">蓝幕</button>
+        <button class="kb-pill" data-livechroma="green">绿幕</button>
+        <button class="kb-pill" data-livechroma="magenta">品红幕</button>
+      </div>
       <button class="menu-item" data-action="toggle-mcp">
         <span>开启 MCP 扩展</span>
         <span class="menu-check" id="chk-mcp">✓</span>

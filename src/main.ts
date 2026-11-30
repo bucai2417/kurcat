@@ -119,6 +119,9 @@ interface AppSettings {
   privacyPasswordGuard: boolean;
   catNameTag: CatNameTagConfig | null;
   opacity: number;
+  liveCaptureEnabled: boolean;
+  liveChromaColor: string;
+  liveHidePet: boolean;
 }
 
 type InputEvent =
@@ -231,6 +234,9 @@ let settings: AppSettings = {
   privacyPasswordGuard: true,
   catNameTag: null,
   opacity: 1,
+  liveCaptureEnabled: false,
+  liveChromaColor: 'blue',
+  liveHidePet: false,
 };
 
 let gameActive = false;
@@ -1026,6 +1032,13 @@ function syncMenuUI(): void {
   });
   syncNameTagEditor();
   applyPetOpacity();
+  const liveCheck = document.getElementById('chk-live');
+  if (liveCheck) liveCheck.textContent = settings.liveCaptureEnabled ? '✓' : '';
+  const liveChromaRow = document.getElementById('live-chroma-row');
+  if (liveChromaRow) liveChromaRow.hidden = !settings.liveCaptureEnabled;
+  document.querySelectorAll<HTMLButtonElement>('[data-livechroma]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.livechroma === (settings.liveChromaColor ?? 'blue'));
+  });
   document.querySelectorAll<HTMLButtonElement>('[data-tailmode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tailmode === (settings.tailKeyMode ?? 'smart'));
   });
@@ -2159,7 +2172,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-livechroma], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
     );
     if (!target) return;
 
@@ -2299,6 +2312,13 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    const liveChromaAttr = target.dataset.livechroma;
+    if (liveChromaAttr === 'blue' || liveChromaAttr === 'green' || liveChromaAttr === 'magenta') {
+      void applySettingsPatch({ liveChromaColor: liveChromaAttr });
+      if (settings.liveCaptureEnabled) void invoke('sync_live_window', { enabled: true }).catch(() => {});
+      return;
+    }
+
     const tailModeAttr = target.dataset.tailmode;
     if (tailModeAttr === 'smart' || tailModeAttr === 'edge' || tailModeAttr === 'off') {
       void applySettingsPatch({ tailKeyMode: tailModeAttr });
@@ -2355,6 +2375,13 @@ async function bootstrap(): Promise<void> {
       case 'toggle-mcp':
         void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
         break;
+      case 'toggle-live': {
+        const next = !settings.liveCaptureEnabled;
+        settings.liveCaptureEnabled = next;
+        void applySettingsPatch({ liveCaptureEnabled: next });
+        void invoke('sync_live_window', { enabled: next }).catch(() => {});
+        break;
+      }
       case 'copy-mcp':
         void copyMcpConfig();
         break;

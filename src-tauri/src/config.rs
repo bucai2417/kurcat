@@ -451,6 +451,25 @@ pub struct AppSettings {
     /// Pet content opacity (0.2–1.0), applied as CSS on the pet canvas in the frontend.
     #[serde(default = "default_opacity")]
     pub opacity: f64,
+    /// KuroCat Live chroma-key capture window (for Douyin/Kuaishou/Huya/Bilibili live).
+    #[serde(default)]
+    pub live_capture_enabled: bool,
+    #[serde(default = "default_live_chroma_color")]
+    pub live_chroma_color: String,
+    #[serde(default)]
+    pub live_hide_pet: bool,
+}
+
+fn default_live_chroma_color() -> String {
+    "blue".to_string()
+}
+
+pub fn normalize_live_chroma_color(raw: &str) -> String {
+    match raw.trim() {
+        "green" => "green".to_string(),
+        "magenta" => "magenta".to_string(),
+        _ => "blue".to_string(),
+    }
 }
 
 fn default_opacity() -> f64 {
@@ -590,6 +609,9 @@ impl Default for AppSettings {
             privacy_password_guard: default_privacy_password_guard(),
             cat_name_tag: None,
             opacity: default_opacity(),
+            live_capture_enabled: false,
+            live_chroma_color: default_live_chroma_color(),
+            live_hide_pet: false,
         }
     }
 }

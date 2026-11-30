@@ -63,6 +63,22 @@ const canvas = document.getElementById('obs-canvas') as HTMLCanvasElement;
 const canvas3d = document.getElementById('obs-canvas-3d') as HTMLCanvasElement;
 const engine = new KuroCatEngine(canvas);
 
+// ---- KuroCat Live chroma-key capture mode (`obs.html?live=1&chroma=blue|green|magenta`) ----
+const liveParams = new URLSearchParams(location.search);
+const isLiveMode = liveParams.get('live') === '1' || liveParams.get('live') === 'true';
+const LIVE_CHROMA_HEX: Record<string, string> = {
+  blue: '#0000ff',
+  green: '#00ff00',
+  magenta: '#ff00ff',
+};
+function applyLiveChroma(color: string | null | undefined): void {
+  if (!isLiveMode) return;
+  const hex = LIVE_CHROMA_HEX[color ?? 'blue'] ?? LIVE_CHROMA_HEX.blue;
+  document.documentElement.style.setProperty('--live-chroma', hex);
+  document.documentElement.dataset.live = '1';
+}
+applyLiveChroma(liveParams.get('chroma'));
+
 let engine3d: KuroCatEngine3D | null = null;
 let loading3d: Promise<void> | null = null;
 let active3d = false;
