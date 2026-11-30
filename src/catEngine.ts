@@ -730,7 +730,7 @@ export class KuroCatEngine {
     orientation: KeyboardOrientation,
     options?: { scale?: number; mouseOrientation?: MouseOrientation; propEnabled?: boolean },
   ): void {
-    const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : '65';
+    const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : layout === 'macbook' ? 'macbook' : '65';
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
     const layoutChanged = this.keyboardLayout !== nextLayout;
     this.keyboardLayout = nextLayout;
