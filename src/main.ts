@@ -19,8 +19,20 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { KuroCatEngine, type KeyboardOrientation, type TailKeyMode, DEFAULT_TAIL_KEY_IDS } from './catEngine';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
+import { AgentCompanionController, type AgentCompanionEvent } from './agentCompanion';
+import { createAgentTarget } from './agentTargetAdapter';
+import {
+  DEFAULT_CAT_NAME_TAG,
+  isNameTagMaterial,
+  type CatNameTagConfig,
+  type NameTagMaterial,
+  type NameTagStrap,
+  type NameTagSize,
+  type NameTagFontStyle,
+} from './catNameTag';
 import { catAudio } from './audio';
 import { InputSounds, DEFAULT_INPUT_SOUND, normalizeInputSound, type InputSoundConfig } from './inputSounds';
+import { LosslessTyping } from './losslessTyping';
 import { setDesktopPetInsets } from './petMotion';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId } from './keyboardLayout';
@@ -61,6 +73,7 @@ import {
 } from './prop';
 
 const inputSounds = new InputSounds(() => catAudio.getContext());
+const losslessTyping = new LosslessTyping(() => catAudio.getContext());
 
 interface AppSettings {
   x: number | null;
@@ -104,6 +117,7 @@ interface AppSettings {
   obsPort: number;
   obsHidePet: boolean;
   privacyPasswordGuard: boolean;
+  catNameTag: CatNameTagConfig | null;
 }
 
 type InputEvent =
@@ -203,6 +217,7 @@ let settings: AppSettings = {
   obsPort: 27421,
   obsHidePet: false,
   privacyPasswordGuard: true,
+  catNameTag: null,
 };
 
 let gameActive = false;
@@ -239,6 +254,28 @@ let syncModelLibrary = () => {};
 let syncResourceLibrary = () => {};
 let resourceList: ResourcePack[] = [];
 function effectiveMode(): '2d' | '3d' { return modelMode(catList.find(c => c.id === settings.catBreed) ?? catList[0], settings.renderMode === '3d' ? '3d' : '2d'); }
+
+// ---- AI Coding Companion (floating status bubbles + reactive pet) ----
+const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
+function updateAgentBubbleAnchor(): void {
+  if (!agentBubbleEl) return;
+  const size = engine.getLogicalSize();
+  const stageH = size.h > 0 ? size.h : window.innerHeight;
+  // Anchor the lowest bubble just above the pet's head; clamp so it never floats off-screen.
+  const bottom = Math.max(60, Math.round(stageH * 0.62));
+  agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${bottom}px`);
+}
+const agentCompanion = new AgentCompanionController({
+  bubbleEl: agentBubbleEl,
+  getTarget: () => createAgentTarget({
+    is3d: () => active3d && !!engine3d,
+    get2d: () => engine,
+    get3d: () => engine3d,
+  }),
+  is3DTarget: () => active3d && !!engine3d,
+  allowSound: () => settings.soundEnabled !== false,
+  onLayoutChange: updateAgentBubbleAnchor,
+});
 
 /** True when the user picked 3D and the environment supports it. */
 function wants3DNow(): boolean {
@@ -278,6 +315,7 @@ function syncEngine3DState(): void {
   if (activeCat) engine3d.setCatSkin(activeCat);
   engine3d.setCollar(collar);
   engine3d.setHeadphones(shouldWearHeadphonesNow());
+  if (settings.catNameTag) engine3d.setNameTag(settings.catNameTag);
   engine3d.setGameActive(gameActive);
   engine3d.setKeyboardConfig(kbLayout, kbOrient);
   engine3d.setMouseOrientation(settings.mouseOrientation);
@@ -790,9 +828,67 @@ function syncLightUI(): void {  const cfg = currentLight();
   renderLightColorControls();
 }
 
+function syncNameTagEditor(): void {
+  const editor = document.getElementById('nametag-editor') as HTMLDivElement | null;
+  const cfg = settings.catNameTag;
+  const enabled = cfg?.enabled === true;
+  if (editor) editor.hidden = !enabled;
+  if (!enabled || !cfg) return;
+  const nameEl = document.getElementById('nametag-name') as HTMLInputElement | null;
+  const materialEl = document.getElementById('nametag-material') as HTMLSelectElement | null;
+  const strapEl = document.getElementById('nametag-strap') as HTMLSelectElement | null;
+  const sizeEl = document.getElementById('nametag-size') as HTMLSelectElement | null;
+  const fontEl = document.getElementById('nametag-font') as HTMLSelectElement | null;
+  const bellEl = document.getElementById('nametag-bell') as HTMLInputElement | null;
+  const pawEl = document.getElementById('nametag-paw') as HTMLInputElement | null;
+  if (nameEl && document.activeElement !== nameEl) nameEl.value = cfg.name ?? '';
+  if (materialEl) materialEl.value = cfg.material;
+  if (strapEl) strapEl.value = cfg.strap;
+  if (sizeEl) sizeEl.value = cfg.size;
+  if (fontEl) fontEl.value = cfg.fontStyle;
+  if (bellEl) bellEl.checked = cfg.withBell;
+  if (pawEl) pawEl.checked = cfg.showPawIcon;
+}
+
+function patchNameTag(patch: Partial<CatNameTagConfig>): void {
+  const base = settings.catNameTag ?? { ...DEFAULT_CAT_NAME_TAG };
+  void applySettingsPatch({ catNameTag: { ...base, ...patch } });
+}
+
+function setupNameTagEditor(): void {
+  const nameEl = document.getElementById('nametag-name') as HTMLInputElement | null;
+  nameEl?.addEventListener('input', () => {
+    patchNameTag({ name: nameEl.value.slice(0, 16) });
+  });
+  const materialEl = document.getElementById('nametag-material') as HTMLSelectElement | null;
+  materialEl?.addEventListener('change', () => {
+    const v = materialEl.value;
+    if (isNameTagMaterial(v)) patchNameTag({ material: v as NameTagMaterial });
+  });
+  const strapEl = document.getElementById('nametag-strap') as HTMLSelectElement | null;
+  strapEl?.addEventListener('change', () => {
+    patchNameTag({ strap: strapEl.value as NameTagStrap });
+  });
+  const sizeEl = document.getElementById('nametag-size') as HTMLSelectElement | null;
+  sizeEl?.addEventListener('change', () => {
+    patchNameTag({ size: sizeEl.value as NameTagSize });
+  });
+  const fontEl = document.getElementById('nametag-font') as HTMLSelectElement | null;
+  fontEl?.addEventListener('change', () => {
+    patchNameTag({ fontStyle: fontEl.value as NameTagFontStyle });
+  });
+  const bellEl = document.getElementById('nametag-bell') as HTMLInputElement | null;
+  bellEl?.addEventListener('change', () => {
+    patchNameTag({ withBell: bellEl.checked });
+  });
+  const pawEl = document.getElementById('nametag-paw') as HTMLInputElement | null;
+  pawEl?.addEventListener('change', () => {
+    patchNameTag({ showPawIcon: pawEl.checked });
+  });
+}
+
 function syncMenuUI(): void {
-  const setCheck = (id: string, on: boolean) => {
-    const el = document.getElementById(id);
+  const setCheck = (id: string, on: boolean) => {    const el = document.getElementById(id);
     if (el) el.textContent = on ? '✓' : '';
   };
   setCheck('chk-privacy', settings.privacyPasswordGuard !== false);
@@ -832,6 +928,11 @@ function syncMenuUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-headphone]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.headphone === (settings.headphoneMode ?? 'off'));
   });
+  document.querySelectorAll<HTMLButtonElement>('[data-nametag]').forEach((btn) => {
+    const on = settings.catNameTag?.enabled === true;
+    btn.classList.toggle('active', btn.dataset.nametag === (on ? 'on' : 'off'));
+  });
+  syncNameTagEditor();
   document.querySelectorAll<HTMLButtonElement>('[data-tailmode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tailmode === (settings.tailKeyMode ?? 'smart'));
   });
@@ -878,6 +979,10 @@ function syncMenuUI(): void {
   engine.setIdleAutoEnabled(settings.idleActionsEnabled !== false);
   engine.setIdleDelaySec(settings.idleDelaySec ?? 6);
   engine3d?.setIdleDelaySec(settings.idleDelaySec ?? 6);
+  if (settings.catNameTag) {
+    engine.setNameTag(settings.catNameTag);
+    engine3d?.setNameTag(settings.catNameTag);
+  }
   engine.setMoodTrackingEnabled(settings.moodTrackingEnabled !== false);
   engine.setTailKeyConfig(settings.tailKeyMode ?? 'smart', settings.tailKeyIds ?? [...DEFAULT_TAIL_KEY_IDS]);
   // Keep the 3D engine (if loaded) in step, and swap renderers when the mode changes.
@@ -894,6 +999,8 @@ function syncMenuUI(): void {
   catAudio.setEnabled(settings.soundEnabled);
   settings.inputSound = normalizeInputSound(settings.inputSound);
   inputSounds.configure(settings.inputSound);
+  losslessTyping.setVolume(settings.inputSound.volume);
+  if (settings.inputSound.lossless && settings.inputSound.keyboard) losslessTyping.prewarm();
   for (const kind of ['keyboard', 'mouse'] as const) {
     const el = document.getElementById('sound-' + kind) as HTMLInputElement | null;
     if (el) el.checked = settings.inputSound[kind];
@@ -1137,6 +1244,35 @@ async function copyMcpConfig(): Promise<void> {
     }
   } catch (err) {
     console.error('Failed to copy MCP config:', err);
+  }
+}
+
+async function copyAgentHooksConfig(): Promise<void> {
+  const hint = document.getElementById('agent-hooks-hint');
+  try {
+    const text = await invoke<string>('get_agent_hooks_config');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    if (hint) {
+      hint.textContent = '✓ 已复制，粘贴给 AI';
+      hint.classList.add('copied');
+      setTimeout(() => {
+        hint.textContent = 'AI 伴侣';
+        hint.classList.remove('copied');
+      }, 2200);
+    }
+  } catch (err) {
+    console.error('Failed to copy agent hooks config:', err);
   }
 }
 
@@ -1742,6 +1878,8 @@ async function bootstrap(): Promise<void> {
     closeContextMenu();
   });
 
+  setupNameTagEditor();
+
   document.getElementById('btn-copy-obs-url')?.addEventListener('click', (e) => {
     e.stopPropagation();
     void copyObsUrl();
@@ -1834,9 +1972,21 @@ async function bootstrap(): Promise<void> {
 
   await safeListen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
+    // Real keyboard/mouse input always wins over the AI companion's synthetic auto-typing.
+    if (p.kind === 'keyDown' || p.kind === 'mouseDown') agentCompanion.notifyRealUserInput();
     if (!privacyActive) {
-      if (p.kind === 'keyDown') inputSounds.keyDown(p.repeat);
-      if (p.kind === 'mouseDown') inputSounds.mouseDown(p.button);
+      const lossless = settings.inputSound?.lossless === true;
+      if (p.kind === 'keyDown') {
+        if (lossless) losslessTyping.playKeyDown(p.vk);
+        else inputSounds.keyDown(p.repeat);
+      } else if (p.kind === 'keyUp') {
+        if (lossless) losslessTyping.playKeyUp(p.vk);
+      } else if (p.kind === 'mouseDown') {
+        if (lossless) losslessTyping.playMouseDown(p.button);
+        else inputSounds.mouseDown(p.button);
+      } else if (p.kind === 'mouseUp') {
+        if (lossless) losslessTyping.playMouseUp(p.button);
+      }
     }
     // Only the visible engine receives input. Audio plays once per hook event.
     const targets = active3d && engine3d ? [engine3d] : [engine];
@@ -1876,8 +2026,14 @@ async function bootstrap(): Promise<void> {
   await safeListen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     inputSounds.setPrivacy(privacyActive);
+    losslessTyping.setPrivacy(privacyActive);
     engine.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
+    agentCompanion.setPrivacyMode(privacyActive);
+  });
+
+  await safeListen<AgentCompanionEvent>('kuro-agent-event', (ev) => {
+    agentCompanion.handleEvent(ev.payload);
   });
 
   await safeListen<WindowCursorInfo>('kuro-cursor', (ev) => {
@@ -1897,7 +2053,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
     );
     if (!target) return;
 
@@ -2030,6 +2186,13 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    const nameTagAttr = target.dataset.nametag;
+    if (nameTagAttr === 'on' || nameTagAttr === 'off') {
+      const base = settings.catNameTag ?? { ...DEFAULT_CAT_NAME_TAG, name: settings.catBreed || 'Kuro' };
+      void applySettingsPatch({ catNameTag: { ...base, enabled: nameTagAttr === 'on' } });
+      return;
+    }
+
     const tailModeAttr = target.dataset.tailmode;
     if (tailModeAttr === 'smart' || tailModeAttr === 'edge' || tailModeAttr === 'off') {
       void applySettingsPatch({ tailKeyMode: tailModeAttr });
@@ -2088,6 +2251,9 @@ async function bootstrap(): Promise<void> {
         break;
       case 'copy-mcp':
         void copyMcpConfig();
+        break;
+      case 'copy-agent-hooks':
+        void copyAgentHooksConfig();
         break;
       case 'desktop-shortcut':
         void createDesktopShortcut();

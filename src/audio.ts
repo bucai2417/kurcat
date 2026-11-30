@@ -148,6 +148,45 @@ export class CatAudio {
     const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
   }
+
+  /**
+   * Gentle synthesized chime for the AI coding companion status changes.
+   * `done` = rising two-note; `waiting` = soft single note; `error` = descending muted tone.
+   */
+  public playAgentNotice(kind: 'done' | 'waiting' | 'error'): void {
+    if (!this.enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    try {
+      const out = this.masterGain ?? ctx.destination;
+      const t0 = ctx.currentTime + 0.01;
+      const playNote = (freq: number, start: number, dur: number, type: OscillatorType, peak: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      };
+      if (kind === 'done') {
+        playNote(587.33, t0, 0.16, 'sine', 0.09);
+        playNote(880.0, t0 + 0.13, 0.22, 'sine', 0.085);
+      } else if (kind === 'waiting') {
+        playNote(659.25, t0, 0.24, 'sine', 0.075);
+      } else {
+        playNote(311.13, t0, 0.18, 'triangle', 0.085);
+        playNote(246.94, t0 + 0.15, 0.26, 'triangle', 0.08);
+      }
+    } catch {
+      // Autoplay blocked or audio graph unavailable — stay silent.
+    }
+  }
 }
 
 export const catAudio = new CatAudio();

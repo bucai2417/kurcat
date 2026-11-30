@@ -1,6 +1,7 @@
+use crate::agent_companion::{parse_hook_payload, parse_hook_payload_with_session, AgentCompanionEvent};
 use crate::cats::{
-    all_cats, cat_exists, cat_schema_guide, cats_path, delete_custom_cat, sanitize_cat_id,
-    upsert_custom_cat, CatSkinConfig,
+    all_cats, cat_exists, cat_schema_guide, cats_path, delete_custom_cat, patch_custom_cat,
+    sanitize_cat_id, upsert_custom_cat, CatSkinConfig,
 };
 use crate::config::{load_settings, save_settings, set_windows_autostart};
 use crate::desk_skins::{
@@ -9,10 +10,11 @@ use crate::desk_skins::{
 };
 use serde_json::{json, Value};
 use crate::{models, resources};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 const SERVER_NAME: &str = "kurocat";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -178,6 +180,23 @@ fn tool_definitions() -> Value {
                         "type": "boolean",
                         "default": true,
                         "description": "Immediately switch the live desktop pet to this cat (default: true)."
+                    }
+                }
+            }
+        },
+        {
+            "name": "patch_cat",
+            "description": "Locally fine-tune an existing cat (including built-in skins) by merging a partial JSON patch onto its current config — colors, pattern, facial sculpting (faceShape, jawSquareness, earShape, eyeSquint, rightEyeColorTop/Bottom for heterochromia), spots, etc. Only the fields you pass are changed; everything else is preserved. Changes hot-reload immediately.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["id", "patch"],
+                "properties": {
+                    "id": { "type": "string", "description": "Cat ID to patch (built-in like 'black' or any custom cat ID)." },
+                    "patch": { "type": "object", "description": "Partial cat config object merged onto the existing cat. Pass any subset of upsert_cat fields." },
+                    "activate": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Switch the live desktop pet to this cat after patching (default: true)."
                     }
                 }
             }
@@ -435,6 +454,47 @@ fn tool_definitions() -> Value {
                     "autostart": { "type": "boolean" }
                 }
             }
+        },
+        {
+            "name": "set_agent_status",
+            "description": "Drive DIY-Cat as an AI Coding Companion: show a floating status bubble above the pet, optionally animate the pet typing code automatically while working, and celebrate or alert when done / waiting / errored.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["working", "thinking", "waiting", "done", "error", "idle"],
+                        "description": "working = pet auto-types code; thinking = curious head tilt; waiting = awaits user approval; done = happy completion alert; error = grumpy alert; idle = clear status"
+                    },
+                    "text": { "type": "string", "description": "Short status text shown in the floating pill bubble (<=72 chars), e.g. '正在修复登录 Bug…' or '构建通过！'" },
+                    "source": { "type": "string", "description": "Optional agent badge name, e.g. '豆包工作版', 'WorkBuddy', 'DeepSeek', 'Codex', '千问', 'Antigravity', 'Claud'" },
+                    "session": { "type": "string", "description": "Optional session key for multi-session stacked bubbles (e.g. 'worker-1', project name, or session ID)." },
+                    "autoType": { "type": "boolean", "description": "Whether the pet should virtually type on its keyboard (defaults to true for 'working')." },
+                    "sound": { "type": "boolean", "description": "Play a gentle chime if sound is enabled (defaults to true for done/waiting/error)." },
+                    "ttlMs": { "type": "integer", "minimum": 1000, "maximum": 300000, "description": "Auto-clear timeout in milliseconds." }
+                }
+            }
+        },
+        {
+            "name": "trigger_action",
+            "description": "Trigger a live expression/animation and optional speech bubble on the running desktop pet and OBS stream.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["happy", "pet", "angry", "boop", "chin", "dizzy", "curious", "sleep", "wake", "tail_pat"],
+                        "description": "Expression or animation to play immediately."
+                    },
+                    "text": { "type": "string", "description": "Optional floating bubble message to show with the action." },
+                    "source": { "type": "string", "description": "Optional agent badge name." },
+                    "session": { "type": "string", "description": "Optional session key for multi-session stacked bubbles." },
+                    "sound": { "type": "boolean", "description": "Play a gentle sound if enabled." },
+                    "ttlMs": { "type": "integer", "minimum": 1000, "maximum": 60000 }
+                }
+            }
         }
     ])
 }
@@ -454,7 +514,12 @@ fn err_text(msg: &str) -> Value {
     })
 }
 
-fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
+fn execute_tool(
+    name: &str,
+    args: &Value,
+    on_change: &dyn Fn(),
+    on_agent_event: &dyn Fn(AgentCompanionEvent),
+) -> Value {
     match name {
         "list_cats" => {
             let settings = load_settings();
@@ -541,6 +606,35 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
                     }))
                 }
                 Err(e) => err_text(&format!("Failed to save custom cat: {}", e)),
+            }
+        }
+        "patch_cat" => {
+            let Some(id_raw) = args.get("id").and_then(|v| v.as_str()) else {
+                return err_text("Missing required 'id' string argument.");
+            };
+            let Some(patch_obj) = args.get("patch").and_then(|v| v.as_object()) else {
+                return err_text("Missing required 'patch' object argument.");
+            };
+            match patch_custom_cat(id_raw, patch_obj) {
+                Ok(saved) => {
+                    let activate = args
+                        .get("activate")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    if activate {
+                        let mut s = load_settings();
+                        s.cat_breed = saved.id.clone();
+                        s.render_mode = models::mode(&saved, &s.render_mode);
+                        save_settings(&s);
+                    }
+                    on_change();
+                    ok_text(json!({
+                        "status": "patched",
+                        "activated": activate,
+                        "cat": saved
+                    }))
+                }
+                Err(e) => err_text(&format!("Failed to patch cat: {}", e)),
             }
         }
         "switch_cat" => {
@@ -937,11 +1031,45 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             on_change();
             ok_text(serde_json::to_value(&s).unwrap_or(json!({})))
         }
+        "set_agent_status" => {
+            let default_src = if args.get("source").and_then(|v| v.as_str()).is_some() {
+                None
+            } else {
+                Some("MCP")
+            };
+            let Some(ev) = parse_hook_payload(args, default_src, None, None) else {
+                return err_text("Invalid 'status'. Expected one of: working, thinking, waiting, done, error, idle.");
+            };
+            on_agent_event(ev.clone());
+            ok_text(json!({
+                "status": "dispatched",
+                "event": ev
+            }))
+        }
+        "trigger_action" => {
+            let default_src = if args.get("source").and_then(|v| v.as_str()).is_some() {
+                None
+            } else {
+                Some("MCP")
+            };
+            let Some(ev) = parse_hook_payload(args, default_src, None, None) else {
+                return err_text("Invalid 'action'. Expected one of: happy, pet, angry, boop, chin, dizzy, curious, sleep, wake, tail_pat.");
+            };
+            on_agent_event(ev.clone());
+            ok_text(json!({
+                "status": "dispatched",
+                "event": ev
+            }))
+        }
         _ => err_text(&format!("Unknown tool: {}", name)),
     }
 }
 
-pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
+pub fn handle_jsonrpc(
+    req: &Value,
+    on_change: &dyn Fn(),
+    on_agent_event: &dyn Fn(AgentCompanionEvent),
+) -> Option<Value> {
     let id = req.get("id").cloned();
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -979,7 +1107,7 @@ pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
         "tools/call" => {
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            Ok(execute_tool(tool_name, &args, on_change))
+            Ok(execute_tool(tool_name, &args, on_change, on_agent_event))
         }
         _ => Err((-32601, format!("Method not found: {}", method))),
     };
@@ -998,12 +1126,116 @@ pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
     })
 }
 
+/// Fires a short-lived loopback POST to the running app's MCP HTTP server so a hook CLI
+/// invocation (`DIY-Cat.exe --hook ...`) can push an agent event into the live pet window.
+fn post_loopback_json(port: u16, path: &str, payload: &Value) -> bool {
+    let actual_port = if port == 0 { 27420 } else { port };
+    let addr = SocketAddr::from(([127, 0, 0, 1], actual_port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(200)) else {
+        return false;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let body = payload.to_string();
+    let req = format!(
+        "POST {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        path,
+        actual_port,
+        body.as_bytes().len(),
+        body
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let _ = stream.flush();
+    let mut drain = [0u8; 256];
+    let _ = stream.read(&mut drain);
+    true
+}
+
+/// CLI entry for IDE lifecycle hooks (`DIY-Cat.exe --hook --source Claud ...`).
+/// Reads a JSON payload from a positional arg or stdin, normalizes it into an
+/// `AgentCompanionEvent`, POSTs it to the live app's `/agent/event`, and prints a short
+/// stdout reply so hook clients never deadlock waiting for input.
+pub fn run_hook_cli(args: &[String]) {
+    let mut source_hint: Option<String> = None;
+    let mut session_hint: Option<String> = None;
+    let mut event_hint: Option<String> = None;
+    let mut text_hint: Option<String> = None;
+    let mut port_override: Option<u16> = None;
+    let mut positional_json: Option<String> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--hook" => {}
+            "--source" if i + 1 < args.len() => {
+                i += 1;
+                source_hint = Some(args[i].clone());
+            }
+            "--session" if i + 1 < args.len() => {
+                i += 1;
+                session_hint = Some(args[i].clone());
+            }
+            "--event" | "--status" if i + 1 < args.len() => {
+                i += 1;
+                event_hint = Some(args[i].clone());
+            }
+            "--text" | "--message" if i + 1 < args.len() => {
+                i += 1;
+                text_hint = Some(args[i].clone());
+            }
+            "--port" if i + 1 < args.len() => {
+                i += 1;
+                port_override = args[i].parse::<u16>().ok();
+            }
+            other if other.trim_start().starts_with('{') => {
+                positional_json = Some(other.to_string());
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let raw_payload: Value = if let Some(pos) = positional_json {
+        serde_json::from_str(&pos).unwrap_or_else(|_| json!({}))
+    } else if event_hint.is_none() && !std::io::stdin().is_terminal() {
+        let mut buf = Vec::new();
+        let _ = std::io::stdin().take(512 * 1024).read_to_end(&mut buf);
+        serde_json::from_slice(&buf).unwrap_or_else(|_| json!({}))
+    } else {
+        json!({})
+    };
+
+    let settings = load_settings();
+    if settings.mcp_enabled {
+        let port = port_override.unwrap_or(settings.mcp_port);
+        if let Some(ev) = parse_hook_payload_with_session(
+            &raw_payload,
+            source_hint.as_deref(),
+            session_hint.as_deref(),
+            event_hint.as_deref(),
+            text_hint.as_deref(),
+        ) {
+            if let Ok(val) = serde_json::to_value(&ev) {
+                let _ = post_loopback_json(port, "/agent/event", &val);
+            }
+        }
+    }
+
+    let reply = crate::companion_hooks::hook_cli_stdout_reply(source_hint.as_deref(), &raw_payload);
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{reply}");
+    let _ = out.flush();
+}
+
 /// Transport 1: Zero-dependency native Stdio MCP server (`DIY-Cat.exe --mcp`)
 pub fn run_stdio_mcp() {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     let noop = || {};
+    let noop_agent = |_ev: AgentCompanionEvent| {};
 
     for line_res in stdin.lock().lines() {
         let Ok(line) = line_res else {
@@ -1027,7 +1259,7 @@ pub fn run_stdio_mcp() {
             }
         };
 
-        if let Some(resp) = handle_jsonrpc(&parsed, &noop) {
+        if let Some(resp) = handle_jsonrpc(&parsed, &noop, &noop_agent) {
             let _ = writeln!(out, "{}", resp);
             let _ = out.flush();
         }
@@ -1035,11 +1267,13 @@ pub fn run_stdio_mcp() {
 }
 
 /// Transport 2: Lightweight loopback-only Streamable HTTP MCP endpoint (`http://127.0.0.1:<port>/mcp`)
-pub fn start_http_mcp_server<F>(port: u16, enabled: Arc<AtomicBool>, on_change: F)
+pub fn start_http_mcp_server<F, G>(port: u16, enabled: Arc<AtomicBool>, on_change: F, on_agent_event: G)
 where
     F: Fn() + Send + Sync + 'static,
+    G: Fn(AgentCompanionEvent) + Send + Sync + 'static,
 {
     let on_change = Arc::new(on_change);
+    let on_agent_event = Arc::new(on_agent_event);
     std::thread::spawn(move || {
         let addr = format!("127.0.0.1:{}", port);
         let Ok(listener) = TcpListener::bind(&addr) else {
@@ -1051,8 +1285,9 @@ where
             };
             let flag = enabled.clone();
             let notify = on_change.clone();
+            let agent_cb = on_agent_event.clone();
             std::thread::spawn(move || {
-                handle_http_conn(stream, &flag, &*notify);
+                handle_http_conn(stream, &flag, &*notify, &*agent_cb);
             });
         }
     });
@@ -1070,7 +1305,12 @@ fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str,
     let _ = stream.flush();
 }
 
-fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn Fn()) {
+fn handle_http_conn(
+    mut stream: TcpStream,
+    enabled: &AtomicBool,
+    on_change: &dyn Fn(),
+    on_agent_event: &dyn Fn(AgentCompanionEvent),
+) {
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
@@ -1125,7 +1365,66 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
             "ok": true,
             "name": SERVER_NAME,
             "version": SERVER_VERSION,
-            "mcpEndpoint": "/mcp"
+            "mcpEndpoint": "/mcp",
+            "hookEndpoint": "/hook",
+            "agentEventEndpoint": "/agent/event"
+        })
+        .to_string();
+        write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
+        return;
+    }
+
+    if method == "POST" && (path == "/hook" || path == "/agent/event") {
+        if content_length > 512 * 1024 {
+            write_http_response(
+                &mut stream,
+                "413 Payload Too Large",
+                "application/json",
+                r#"{"error":"Payload too large"}"#,
+            );
+            return;
+        }
+        let mut buf = vec![0u8; content_length];
+        if content_length > 0 && reader.read_exact(&mut buf).is_err() {
+            return;
+        }
+        let parsed: Value = if buf.is_empty() {
+            json!({})
+        } else {
+            match serde_json::from_slice(&buf) {
+                Ok(v) => v,
+                Err(e) => {
+                    let body = json!({ "ok": false, "error": format!("Invalid JSON: {}", e) }).to_string();
+                    write_http_response(&mut stream, "400 Bad Request", "application/json; charset=utf-8", &body);
+                    return;
+                }
+            }
+        };
+
+        let dispatched = if path == "/agent/event" {
+            if let Ok(mut ev) = serde_json::from_value::<AgentCompanionEvent>(parsed.clone()) {
+                if ev.ts == 0 {
+                    ev.ts = crate::agent_companion::now_epoch_ms();
+                }
+                on_agent_event(ev.clone());
+                Some(ev)
+            } else {
+                parse_hook_payload_with_session(&parsed, None, None, None, None).map(|ev| {
+                    on_agent_event(ev.clone());
+                    ev
+                })
+            }
+        } else {
+            parse_hook_payload_with_session(&parsed, None, None, None, None).map(|ev| {
+                on_agent_event(ev.clone());
+                ev
+            })
+        };
+
+        let body = json!({
+            "ok": true,
+            "dispatched": dispatched.is_some(),
+            "event": dispatched
         })
         .to_string();
         write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
@@ -1163,7 +1462,7 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
         if let Some(arr) = parsed.as_array() {
             let mut responses = Vec::new();
             for item in arr {
-                if let Some(resp) = handle_jsonrpc(item, on_change) {
+                if let Some(resp) = handle_jsonrpc(item, on_change, on_agent_event) {
                     responses.push(resp);
                 }
             }
@@ -1173,7 +1472,7 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
                 let body = serde_json::to_string(&responses).unwrap_or_else(|_| "[]".to_string());
                 write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
             }
-        } else if let Some(resp) = handle_jsonrpc(&parsed, on_change) {
+        } else if let Some(resp) = handle_jsonrpc(&parsed, on_change, on_agent_event) {
             let body = resp.to_string();
             write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
         } else {

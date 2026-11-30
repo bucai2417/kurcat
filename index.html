@@ -8,6 +8,7 @@
   <body>
     <canvas id="pet-canvas"></canvas>
     <canvas id="pet-canvas-3d" class="hidden"></canvas>
+    <div id="agent-bubble" class="agent-bubble-stack hidden" role="status" aria-live="polite"></div>
 
     <div id="update-toast" class="update-toast hidden" role="status" aria-live="polite">
       <span class="update-toast-text" id="update-toast-text">✨ 发现新版本</span>
@@ -54,6 +55,50 @@
           <button class="kb-pill active" data-headphone="off">无耳机</button>
           <button class="kb-pill" data-headphone="auto">游戏时戴</button>
           <button class="kb-pill" data-headphone="on">常戴</button>
+        </div>
+        <div class="kb-pills" id="nametag-row" aria-label="猫牌">
+          <button class="kb-pill active" data-nametag="off">无猫牌</button>
+          <button class="kb-pill" data-nametag="on">挂猫牌</button>
+        </div>
+        <div class="nametag-editor" id="nametag-editor" hidden>
+          <label class="sound-profile-label" for="nametag-name">名牌名字</label>
+          <input type="text" id="nametag-name" class="nametag-name-input" maxlength="16" placeholder="Kuro" />
+          <label class="sound-profile-label" for="nametag-material">材质</label>
+          <select id="nametag-material" class="sound-profile">
+            <option value="silver">银 · 冷银拉丝</option>
+            <option value="gold">金 · 暖金</option>
+            <option value="rose">玫瑰金</option>
+            <option value="cobalt">钴蓝</option>
+            <option value="obsidian">黑曜石</option>
+            <option value="cream">奶油白</option>
+            <option value="crimson">绯红</option>
+          </select>
+          <label class="sound-profile-label" for="nametag-strap">挂绳</label>
+          <select id="nametag-strap" class="sound-profile">
+            <option value="red">红绳</option>
+            <option value="blue">蓝绳</option>
+            <option value="caramel">焦糖</option>
+            <option value="pink">粉绳</option>
+            <option value="green">绿绳</option>
+            <option value="black">黑绳</option>
+            <option value="steelchain">钢珠链</option>
+            <option value="chain">金属链</option>
+          </select>
+          <label class="sound-profile-label" for="nametag-size">尺寸</label>
+          <select id="nametag-size" class="sound-profile">
+            <option value="compact">小巧</option>
+            <option value="standard">标准</option>
+            <option value="large">大气</option>
+          </select>
+          <label class="sound-profile-label" for="nametag-font">字体</label>
+          <select id="nametag-font" class="sound-profile">
+            <option value="rounded">圆润</option>
+            <option value="pixel">像素</option>
+            <option value="serif">衬线</option>
+            <option value="hand">手写</option>
+          </select>
+          <label class="menu-toggle-row"><span>挂小铃铛</span><input type="checkbox" id="nametag-bell" /></label>
+          <label class="menu-toggle-row"><span>显示爪印</span><input type="checkbox" id="nametag-paw" /></label>
         </div>
       </div>
       <p id="render-mode-status" class="menu-hint model-error" role="status" hidden></p>
@@ -454,6 +499,10 @@
       <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
         <span>复制 MCP 配置</span>
         <span class="menu-hint" id="mcp-copy-hint">AI 捏猫</span>
+      </button>
+      <button class="menu-item" data-action="copy-agent-hooks" id="btn-copy-agent-hooks" title="复制一段说明，粘贴给 Claud Code / Cursor / Codex / Windsurf / Antigravity / Copilot / Gemini / 千问 / 豆包 等，让它自动把桌宠状态联动接进当前客户端">
+        <span>发给 AI 自动配置</span>
+        <span class="menu-hint" id="agent-hooks-hint">AI 伴侣</span>
       </button>
       <div class="menu-sep"></div>
       <div class="menu-scale-row">

@@ -871,3 +871,123 @@ html.win7-ulw-mode .update-toast {
 .resource-entry { display: block; }
 .resource-entry .model-actions { margin-top: 8px; }
 #resource-tutorial p { line-height: 1.65; }
+
+/* === AI Coding Companion floating status bubbles (ported from upstream v5.1.x) ===
+   Anchored above the pet head via --agent-bubble-bottom (set from JS by stage height). */
+.agent-bubble-stack {
+  position: fixed;
+  bottom: var(--agent-bubble-bottom, 140px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  pointer-events: none;
+  z-index: 45;
+}
+
+.agent-bubble-stack.hidden {
+  display: none;
+}
+
+.agent-bubble {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f2f4f8;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+  z-index: 45;
+  animation: agentBubbleIn 0.18s ease-out;
+}
+
+.agent-bubble.hidden {
+  display: none;
+}
+
+.agent-bubble[data-tone='working'] {
+  border-color: rgba(200, 245, 56, 0.65);
+  color: #e9ff9b;
+}
+
+.agent-bubble[data-tone='thinking'] {
+  border-color: rgba(114, 196, 255, 0.65);
+  color: #cdeaff;
+}
+
+.agent-bubble[data-tone='waiting'] {
+  border-color: rgba(255, 191, 71, 0.78);
+  color: #ffe09e;
+}
+
+.agent-bubble[data-tone='done'] {
+  border-color: rgba(110, 231, 154, 0.78);
+  color: #c7ffd9;
+}
+
+.agent-bubble[data-tone='error'] {
+  border-color: rgba(255, 102, 102, 0.8);
+  color: #ffc5c5;
+}
+
+.agent-bubble-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-bubble.leaving {
+  animation: agentBubbleOut 0.18s ease-in forwards;
+}
+
+@keyframes agentBubbleIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes agentBubbleOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-4px) scale(0.96); }
+}
+
+/* === Collar name-tag editor (appearance panel) === */
+.nametag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 2px 4px;
+}
+
+.nametag-editor[hidden] {
+  display: none;
+}
+
+.nametag-name-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(20, 22, 28, 0.6);
+  color: #f2f4f8;
+  font-size: 12.5px;
+}
+
+.nametag-name-input:focus {
+  outline: none;
+  border-color: rgba(200, 245, 56, 0.6);
+}

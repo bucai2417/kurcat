@@ -12,6 +12,8 @@ import {
 } from './keyboardLayout';
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import type { CatNameTagConfig } from './catNameTag';
+import { CatNameTag2D } from './catNameTag2d';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { NaiwaRenderer, type NaiwaLayout, type NaiwaPaw } from './naiwaRenderer';
 import { FROG_ACTIONS, FROG_DURATIONS, type FrogAction } from './naiwaPose';
@@ -274,6 +276,7 @@ export class KuroCatEngine {
   private embedded = false;
   private dafeiyu = new DaFeiYuRenderer();
   private naiwa = new NaiwaRenderer();
+  private nameTag2d = new CatNameTag2D();
   private catTail = {
     heldVks: new Set<number>(),
     targetX: 320,
@@ -318,6 +321,15 @@ export class KuroCatEngine {
         anim.pressAmount = 0;
       }
     }
+  }
+
+  public setNameTag(config: Partial<CatNameTagConfig>): void {
+    this.nameTag2d.setConfig(config);
+    this.wakeRendering();
+  }
+
+  public getNameTagConfig(): Readonly<CatNameTagConfig> {
+    return this.nameTag2d.getConfig();
   }
 
   public onPrivacyTyping(): void {
@@ -3312,6 +3324,14 @@ export class KuroCatEngine {
 
     // Layer 3: Exact measured spine-deformable cat silhouette (ears, cheeks, neck, pear belly, grounded hind feet, eyes & tiny whiskers)
     this.drawCatBody(ctx, breath, purrShift);
+
+    // Layer 3.2: Optional collar name tag (fish-treat plaque) drawn on the neck over the body.
+    if (this.nameTag2d.isCollarActive()) {
+      const neckSp = this.spinePoint(0.47, breath);
+      const neckHalfW = this.catHeight * 0.19;
+      this.nameTag2d.step(this.lastDt, neckSp.x + purrShift, 0, 0);
+      this.nameTag2d.drawCollarTag(ctx, neckSp.x + purrShift, neckSp.y + 18, neckHalfW, this.spineLean);
+    }
 
     // Layer 3.5: The drink sits on TOP of the body so it is never hidden, then the arm grips over it.
     this.drawProp(ctx);

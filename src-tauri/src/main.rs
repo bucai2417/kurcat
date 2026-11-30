@@ -8,6 +8,13 @@ fn main() {
         return;
     }
 
+    // IDE lifecycle hook CLI: `DIY-Cat.exe --hook --source Claud` reads a JSON payload
+    // from stdin/args and forwards it to the running app, then exits.
+    if args.iter().any(|a| a == "--hook") {
+        kuro_cat_pet_lib::run_hook_cli(&args);
+        return;
+    }
+
     // Issue #41 escape hatch: `DIY-Cat.exe --unlock` clears the click-through lock
     // and exits, for users who cannot reach the tray or the Alt shortcut.
     if args.iter().any(|a| a == "--unlock") {

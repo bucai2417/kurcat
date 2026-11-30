@@ -20,6 +20,9 @@ pub fn start_password_privacy_watcher(
 
         let mut active = false;
         let mut clear_streak: u8 = 0;
+        // Require two consecutive password-positive ticks (~280ms) before engaging, so a cursor
+        // briefly sweeping over a masked field or focus flicker does not flash the cat's eyes shut.
+        let mut enter_streak: u8 = 0;
 
         loop {
             std::thread::sleep(Duration::from_millis(140));
@@ -34,6 +37,7 @@ pub fn start_password_privacy_watcher(
                 if active {
                     active = false;
                     clear_streak = 0;
+                    enter_streak = 0;
                     input_hook::set_password_privacy_active(false);
                     let _ = app.emit("kuro-privacy", false);
                     crate::obs::set_privacy_active(false);
@@ -51,20 +55,27 @@ pub fn start_password_privacy_watcher(
             if is_pwd {
                 clear_streak = 0;
                 if !active {
-                    active = true;
-                    input_hook::set_password_privacy_active(true);
-                    let _ = app.emit("kuro-privacy", true);
-                    crate::obs::set_privacy_active(true);
+                    enter_streak = enter_streak.saturating_add(1);
+                    if enter_streak >= 2 {
+                        enter_streak = 0;
+                        active = true;
+                        input_hook::set_password_privacy_active(true);
+                        let _ = app.emit("kuro-privacy", true);
+                        crate::obs::set_privacy_active(true);
+                    }
                 }
-            } else if active {
-                // Brief 2-tick (~280ms) debounce before exiting so focus flickers inside a login form don't flash open
-                clear_streak = clear_streak.saturating_add(1);
-                if clear_streak >= 2 {
-                    active = false;
-                    clear_streak = 0;
-                    input_hook::set_password_privacy_active(false);
-                    let _ = app.emit("kuro-privacy", false);
-                    crate::obs::set_privacy_active(false);
+            } else {
+                enter_streak = 0;
+                if active {
+                    // Brief 2-tick (~280ms) debounce before exiting so focus flickers inside a login form don't flash open
+                    clear_streak = clear_streak.saturating_add(1);
+                    if clear_streak >= 2 {
+                        active = false;
+                        clear_streak = 0;
+                        input_hook::set_password_privacy_active(false);
+                        let _ = app.emit("kuro-privacy", false);
+                        crate::obs::set_privacy_active(false);
+                    }
                 }
             }
         }

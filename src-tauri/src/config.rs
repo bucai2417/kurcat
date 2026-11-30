@@ -433,6 +433,10 @@ pub struct AppSettings {
     pub obs_hide_pet: bool,
     #[serde(default = "default_privacy_password_guard")]
     pub privacy_password_guard: bool,
+    /// Opaque collar name-tag config (fish-treat plaque). Stored as-is and round-tripped to the
+    /// frontend, which owns the `CatNameTagConfig` shape; absent/None hides the tag.
+    #[serde(default)]
+    pub cat_name_tag: Option<serde_json::Value>,
 }
 
 fn default_render_mode() -> String {
@@ -558,6 +562,7 @@ impl Default for AppSettings {
             obs_port: default_obs_port(),
             obs_hide_pet: false,
             privacy_password_guard: default_privacy_password_guard(),
+            cat_name_tag: None,
         }
     }
 }

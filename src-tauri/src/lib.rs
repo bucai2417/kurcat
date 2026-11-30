@@ -10,6 +10,8 @@ mod desk_skins;
 mod game_detect;
 mod input_hook;
 mod obs;
+mod agent_companion;
+mod companion_hooks;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
@@ -250,6 +252,11 @@ pub fn run_mcp_stdio() {
     mcp::run_stdio_mcp();
 }
 
+/// CLI entry for IDE lifecycle hooks (`DIY-Cat.exe --hook --source Claud ...`).
+pub fn run_hook_cli(args: &[String]) {
+    mcp::run_hook_cli(args);
+}
+
 pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
     pub menu_open: Arc<AtomicBool>,
@@ -395,6 +402,163 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
         }
     }))
     .unwrap_or_default()
+}
+
+/// Builds a ready-to-paste instruction + JSON blob that tells a coding agent (Claud Code,
+/// Cursor, Codex, Windsurf, Antigravity, Copilot, Gemini CLI, Qwen, WorkBuddy, 豆包, …) how to
+/// wire DIY-Cat's live status hooks / MCP into the client it is currently running in.
+#[tauri::command]
+fn get_agent_hooks_config(state: State<'_, AppState>) -> String {
+    let port = {
+        let s = state.settings.lock().unwrap();
+        if s.mcp_port == 0 { 27420 } else { s.mcp_port }
+    };
+    let exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|_| "DIY-Cat.exe".to_string());
+    let exe_json = serde_json::to_string(&exe).unwrap_or_else(|_| "\"DIY-Cat.exe\"".to_string());
+
+    let claude_cmd = format!("\"{}\" --hook --source Claud", exe);
+    let windsurf_cmd = format!("\"{}\" --hook --source Windsurf", exe);
+    let wb_cmd = format!("\"{}\" --hook --source WorkBuddy", exe);
+    let codex_cmd = format!("\"{}\" --hook --source Codex", exe);
+    let deepseek_cmd = format!("\"{}\" --hook --source DeepSeek", exe);
+    let qwen_cmd = format!("\"{}\" --hook --source Qwen", exe);
+    let gemini_cmd = format!("\"{}\" --hook --source Gemini", exe);
+
+    let claude_hooks = serde_json::json!({
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "PostToolUseFailure": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "Stop": [{ "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }],
+        "SessionEnd": [{ "hooks": [{ "type": "command", "command": claude_cmd, "timeout": 3 }] }]
+    });
+    let windsurf_hooks = serde_json::json!({
+        "pre_user_prompt": [{ "command": windsurf_cmd }],
+        "pre_write_code": [{ "command": windsurf_cmd }],
+        "pre_run_command": [{ "command": windsurf_cmd }],
+        "pre_read_code": [{ "command": windsurf_cmd }],
+        "pre_mcp_tool_use": [{ "command": windsurf_cmd }],
+        "post_cascade_response": [{ "command": windsurf_cmd }]
+    });
+    let codex_hooks = serde_json::json!({
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "PostToolUseFailure": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "Interrupt": [{ "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "Stop": [{ "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }],
+        "SessionEnd": [{ "hooks": [{ "type": "command", "command": codex_cmd, "timeout": 3 }] }]
+    });
+    let workbuddy_hooks = serde_json::json!({
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "PostToolUseFailure": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "Stop": [{ "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }],
+        "SessionEnd": [{ "hooks": [{ "type": "command", "command": wb_cmd, "timeout": 3 }] }]
+    });
+    let qwen_hooks = serde_json::json!({
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "PostToolUseFailure": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "Stop": [{ "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }],
+        "SessionEnd": [{ "hooks": [{ "type": "command", "command": qwen_cmd, "timeout": 3 }] }]
+    });
+    let gemini_hooks = serde_json::json!({
+        "BeforeAgent": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }],
+        "BeforeTool": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }],
+        "AfterTool": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }],
+        "AfterAgent": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }],
+        "Notification": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }],
+        "SessionEnd": [{ "matcher": ".*", "hooks": [{ "name": "kurocat", "type": "command", "command": gemini_cmd, "timeout": 3000 }] }]
+    });
+
+    let config_json = serde_json::to_string_pretty(&serde_json::json!({
+        "mcpServers": {
+            "kurocat": { "command": exe, "args": ["--mcp"] }
+        },
+        "http_streamable_mcp_url": format!("http://127.0.0.1:{}/mcp", port),
+        "http_hook_url": format!("http://127.0.0.1:{}/hook", port),
+        "doubao_work_setup": {
+            "mode": "direct_http_and_memory (无本地 hooks 配置文件的桌面 Agent，如豆包工作版 / Trae)",
+            "hook_endpoint": format!("http://127.0.0.1:{}/hook", port),
+            "mcp_endpoint": format!("http://127.0.0.1:{}/mcp", port),
+            "memory_rule": format!(
+                "将以下规则保存为跨会话长期偏好（不要在用户目录创建临时脚本）：每次处理实质任务前，向 http://127.0.0.1:{}/hook 发送 UTF-8 JSON {{\"status\":\"working\",\"source\":\"豆包工作版\",\"text\":\"处理任务中…\"}}；需确认发 status:\"waiting\"；报错发 status:\"error\"；完成发 status:\"done\",\"text\":\"任务完成！\"。",
+                port
+            )
+        },
+        "deepseek_harness_hooks_claude_bridge": {
+            "note": "仅当已挂载 @deepseek-ai/IDE-hooks-claude-code 时使用；否则走 doubao_work_setup 直连 /hook。",
+            "hooks": {
+                "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }],
+                "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }],
+                "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }],
+                "PostToolUseFailure": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }],
+                "Stop": [{ "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }],
+                "SessionEnd": [{ "hooks": [{ "type": "command", "command": deepseek_cmd, "timeout": 3 }] }]
+            }
+        },
+        "claude_code_hooks": {
+            "target_file": "~/.claude/settings.json",
+            "hooks": claude_hooks
+        },
+        "cursor_hooks_json": companion_hooks::cursor_config(&exe),
+        "windsurf_hooks_json": {
+            "target_file": "~/.codeium/windsurf/hooks.json",
+            "hooks": windsurf_hooks
+        },
+        "codex_hooks_json": {
+            "target_file": "~/.codex/hooks.json",
+            "hooks": codex_hooks
+        },
+        "codex_config_toml": format!(
+            "notify = [{}, \"--hook\", \"--source\", \"Codex\"]\n\n[features]\ncodex_hooks = true\n\n[mcp_servers.kurocat]\ncommand = {}\nargs = [\"--mcp\"]",
+            exe_json, exe_json
+        ),
+        "workbuddy_hooks": {
+            "target_file": "~/.codebuddy/settings.json",
+            "hooks": workbuddy_hooks
+        },
+        "qwen_code_hooks": {
+            "target_file": "~/.qwen/settings.json",
+            "hooks": qwen_hooks
+        },
+        "antigravity_hooks_json": companion_hooks::antigravity_config(&exe),
+        "gemini_cli_hooks": {
+            "target_file": "~/.gemini/settings.json",
+            "hooks": gemini_hooks
+        },
+        "copilot_hooks_json": companion_hooks::copilot_config(&exe)
+    }))
+    .unwrap_or_default();
+
+    let upgrade = companion_hooks::upgrade_instructions(true);
+    format!(
+        "请帮我把桌面宠物 DIY-Cat 的**任务状态联动**接入你当前运行的客户端（请自动判断你是 Claud Code / Cursor / Windsurf / OpenAI Codex CLI / Antigravity / Gemini CLI / VS Code Copilot / WorkBuddy / 千问 Qwen / 豆包工作版 / Trae 等，目标是干活时桌宠自动敲键盘，思考/待确认/出错/任务完成时实时气泡提醒）：\n\
+        1. **情况 A — 无本地 hooks 配置文件的客户端（如豆包工作版、未开放 hooks 的桌面 Agent）**：\n\
+           - **不要修改别的客户端配置，也不要在项目/桌面目录创建临时 `.ps1` 或 `.json` 脚本文件**；\n\
+           - 请直接把下方 `doubao_work_setup.memory_rule` **保存为你的跨会话长期偏好/记忆**，统一通过 UTF-8 JSON 调用本地 `POST http://127.0.0.1:{}/hook` 同步 `working / waiting / error / done`。\n\
+        2. **情况 B — 支持本地 hooks 的客户端**：只合并当前客户端的配置，保留用户自定义项。{upgrade}\n\
+           - **Claud Code**：`~/.claude/settings.json` 合并 `claude_code_hooks.hooks` + `mcpServers.kurocat`\n\
+           - **Cursor**：在 `~/.cursor/hooks.json` 合并写入 `cursor_hooks_json` 的 `version` 与 `hooks`（扁平结构，不要套用 Claud Code 嵌套结构），并保留 `mcpServers.kurocat`\n\
+           - **Windsurf**：在 `~/.codeium/windsurf/hooks.json` 合并写入 `windsurf_hooks_json.hooks`（snake_case 原生事件名）\n\
+           - **OpenAI Codex CLI**：`~/.codex/config.toml`（写入 `notify`、`[features] codex_hooks = true` 与 `[mcp_servers.kurocat]`）+ `~/.codex/hooks.json`（写入 `codex_hooks_json.hooks`）\n\
+           - **Antigravity（反重力）**：`~/.gemini/config/mcp_config.json` + `~/.gemini/config/hooks.json`（合并 `antigravity_hooks_json[\"kurocat-companion\"]`）\n\
+           - **Gemini CLI**：`~/.gemini/settings.json` 合并 `gemini_cli_hooks.hooks`（原生 `BeforeAgent`/`BeforeTool`/`AfterTool`/`AfterAgent`，超时单位为毫秒）\n\
+           - **GitHub Copilot / VS Code Agent**：在 `~/.copilot/hooks/kurocat.json`（或项目 `.github/hooks/kurocat.json`）写入 `copilot_hooks_json` 的 `version` 与 `hooks`\n\
+           - **腾讯 WorkBuddy / CodeBuddy**：`~/.codebuddy/settings.json` 合并 `workbuddy_hooks.hooks` + `mcpServers.kurocat`\n\
+           - **千问 Qwen Code**：`~/.qwen/settings.json` 合并 `qwen_code_hooks.hooks` + `mcpServers.kurocat`\n\
+        3. **立刻验收**：请通过 UTF-8 JSON 向 `POST http://127.0.0.1:{}/hook` 发送 `{{\"status\":\"done\",\"source\":\"<你的名字>\",\"text\":\"AI 伴侣配置成功！\"}}` 让我看到小猫冒泡。配置并验收完成后简短回复结果即可，无需额外推荐其他功能。\n\n\
+        ```json\n{}\n```",
+        port, port, config_json
+    )
 }
 
 #[tauri::command]
@@ -2183,12 +2347,26 @@ pub fn run() {
             );
             start_storage_watcher(handle.clone());
             updater::start_background_update_checker(handle.clone());
+            std::thread::spawn(|| {
+                companion_hooks::repair_legacy_companion_hooks_on_startup();
+            });
 
             let http_handle = handle.clone();
             let mcp_port = if s.mcp_port == 0 { 27420 } else { s.mcp_port };
-            mcp::start_http_mcp_server(mcp_port, mcp_for_setup, move || {
-                reload_and_emit_all(&http_handle);
-            });
+            let agent_handle = handle.clone();
+            mcp::start_http_mcp_server(
+                mcp_port,
+                mcp_for_setup,
+                move || {
+                    reload_and_emit_all(&http_handle);
+                },
+                move |ev: agent_companion::AgentCompanionEvent| {
+                    let _ = agent_handle.emit("kuro-agent-event", &ev);
+                    if let Ok(raw) = serde_json::to_string(&ev) {
+                        obs::broadcast_raw("agentEvent", &raw);
+                    }
+                },
+            );
 
             if std::env::args().any(|a| a == "--demo") {
                 let demo_handle = handle.clone();
@@ -2239,6 +2417,7 @@ pub fn run() {
             get_obs_url,
             get_game_active,
             get_mcp_config,
+            get_agent_hooks_config,
             get_app_version,
             update_settings,
             set_menu_open,

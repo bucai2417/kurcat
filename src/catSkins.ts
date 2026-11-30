@@ -48,6 +48,14 @@ export interface CatSkinConfig {
   earInnerColor?: string;
   earTuftColor?: string;
 
+  // Facial sculpting (ported from upstream v5.1.x; renderer consumes these when present)
+  faceShape?: string;
+  jawSquareness?: number;
+  earShape?: string;
+  eyeSquint?: number;
+  rightEyeColorTop?: string;
+  rightEyeColorBottom?: string;
+
   tailColor?: string;
   tailTipColor?: string;
   tailFluffy?: boolean;

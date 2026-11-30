@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { GROUND_ROLL_DURATION, groundRollPose, recoverGroundRoll, type GroundRollPose } from './groundRoll3d';
 import type { CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId } from './keyboardLayout';
+import type { CatNameTagConfig } from './catNameTag';
+import { CatNameTag3D } from './catNameTag3d';
 import type { KeyboardOrientation, TailKeyMode } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS } from './catEngine';
 import { catAudio } from './audio';
@@ -555,6 +557,7 @@ export class KuroCatEngine3D {
   private readonly bellGroup = new THREE.Group();
   private readonly collarY = 1.32;
   private readonly collarR: number;
+  private nameTag3d: CatNameTag3D | null = null;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
   private readonly eyes: Array<{
@@ -974,6 +977,10 @@ export class KuroCatEngine3D {
     this.collarGroup.add(this.bellGroup);
     this.collarGroup.visible = false;
     this.catRoot.add(this.collarGroup);
+
+    // Optional collar name tag (fish-treat plaque); hidden until enabled via setNameTag().
+    this.nameTag3d = new CatNameTag3D(this.collarR);
+    this.catRoot.add(this.nameTag3d.collarTagRoot);
 
     // 4) Head Mount (tracks exact head center y=HEAD_CY inside continuous body mesh!)
     this.headMount.position.set(0, HEAD_CY, 0);
@@ -1496,6 +1503,26 @@ export class KuroCatEngine3D {
     const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
     this.collarGroup.rotation.set(tx, 0, tz);
     this.bellGroup.rotation.set(-tx, 0, -tz);
+
+    if (this.nameTag3d && this.nameTag3d.isCollarTagActive()) {
+      const s3 = this.radiusAtY(y) / Math.max(0.05, this.collarR);
+      this.nameTag3d.update({
+        dt: 1 / 60,
+        collarY: y,
+        collarRadiusAtY: this.radiusAtY(y),
+        spineWeight: w,
+        spineSlope: dw,
+        sinkWeight: this.sinkWeight(y),
+        bendX: this.bend.x,
+        bendZ: this.bend.z,
+        squash: this.bend.squash,
+        bellySwell: this.bend.bellySwell,
+        bodyChubbiness: s3,
+        sleepAmt: this.sleepAmt,
+        scruffAmt: 0,
+        scruffSwing: 0,
+      });
+    }
   }
 
   // ---- Public API ----
@@ -2049,6 +2076,15 @@ export class KuroCatEngine3D {
       idleSec: Math.max(0, this.elapsed - this.lastInput),
       sleepAfterSec: this.embedded ? 18 : 28,
     };
+  }
+
+  public setNameTag(config: Partial<CatNameTagConfig>): void {
+    this.nameTag3d?.setConfig(config);
+    this.wakeRendering();
+  }
+
+  public getNameTagConfig(): Readonly<CatNameTagConfig> | null {
+    return this.nameTag3d?.getConfig() ?? null;
   }
 
   public setPrivacyMode(active: boolean): void {

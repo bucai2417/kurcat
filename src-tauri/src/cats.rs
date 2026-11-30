@@ -71,6 +71,20 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub ear_tuft_color: Option<String>,
 
+    // Facial sculpting (ported from upstream v5.1.x; consumed by the renderer when present)
+    #[serde(default)]
+    pub face_shape: Option<String>,
+    #[serde(default)]
+    pub jaw_squareness: Option<f64>,
+    #[serde(default)]
+    pub ear_shape: Option<String>,
+    #[serde(default)]
+    pub eye_squint: Option<f64>,
+    #[serde(default)]
+    pub right_eye_color_top: Option<String>,
+    #[serde(default)]
+    pub right_eye_color_bottom: Option<String>,
+
     // Tail
     #[serde(default)]
     pub tail_color: Option<String>,
@@ -200,6 +214,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: Some("rgba(216, 218, 222, 0.64)".to_string()),
             accent_color: Some("#d2f244".to_string()),
             accent_side_color: Some("#8cb014".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -244,6 +264,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: None,
             accent_color: Some("#7ac7ff".to_string()),
             accent_side_color: Some("#4690d8".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -288,6 +314,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: None,
             accent_color: Some("#ffb347".to_string()),
             accent_side_color: Some("#cc7a16".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -332,6 +364,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: None,
             accent_color: Some("#ffa6c1".to_string()),
             accent_side_color: Some("#cc6c8b".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -376,6 +414,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: Some("rgba(216, 218, 222, 0.56)".to_string()),
             accent_color: Some("#7ee8a6".to_string()),
             accent_side_color: Some("#3aa666".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -420,6 +464,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: Some("rgba(220, 208, 194, 0.45)".to_string()),
             accent_color: Some("#72c4ff".to_string()),
             accent_side_color: Some("#3a84c8".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
         CatSkinConfig {
@@ -464,6 +514,12 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             arm_crease_color: None,
             accent_color: Some("#5cc8ff".to_string()),
             accent_side_color: Some("#2563eb".to_string()),
+            face_shape: None,
+            jaw_squareness: None,
+            ear_shape: None,
+            eye_squint: None,
+            right_eye_color_top: None,
+            right_eye_color_bottom: None,
             spots: vec![],
         },
     ]);
@@ -541,6 +597,34 @@ pub fn delete_custom_cat(id: &str) -> Result<bool, String> {
     }
     save_custom_cats(&custom)?;
     Ok(true)
+}
+
+/// Locally patch an existing cat (built-in or custom) by merging a JSON patch onto its
+/// current serialized form, then re-validating and saving. Mirrors upstream v5.1.x `patch_cat`.
+pub fn patch_custom_cat(
+    id: &str,
+    patch: &serde_json::Map<String, serde_json::Value>,
+) -> Result<CatSkinConfig, String> {
+    let clean_id = sanitize_cat_id(id);
+    let existing = all_cats()
+        .into_iter()
+        .find(|c| c.id == clean_id)
+        .ok_or_else(|| format!("Cat '{}' not found. Use upsert_cat to create a new cat.", clean_id))?;
+
+    let mut base = serde_json::to_value(&existing).map_err(|e| e.to_string())?;
+    let Some(obj) = base.as_object_mut() else {
+        return Err("Internal serialization error".to_string());
+    };
+    for (k, v) in patch {
+        if k == "id" || k == "builtin" {
+            continue;
+        }
+        obj.insert(k.clone(), v.clone());
+    }
+    let mut parsed: CatSkinConfig =
+        serde_json::from_value(base).map_err(|e| format!("Invalid patch field: {}", e))?;
+    parsed.id = clean_id;
+    upsert_custom_cat(parsed)
 }
 
 pub fn cat_exists(id: &str) -> bool {

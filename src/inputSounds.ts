@@ -4,9 +4,11 @@ export interface InputSoundConfig {
   mouse: boolean;
   profile: SwitchProfile;
   volume: number;
+  /** When true, play bundled lossless mp3 samples instead of the synthesised switch-feel impacts. */
+  lossless?: boolean;
 }
 export const DEFAULT_INPUT_SOUND: InputSoundConfig = {
-  keyboard: false, mouse: false, profile: 'linear', volume: 0.35,
+  keyboard: false, mouse: false, profile: 'linear', volume: 0.35, lossless: false,
 };
 export function normalizeInputSound(value?: Partial<InputSoundConfig> | null): InputSoundConfig {
   return {
@@ -16,6 +18,7 @@ export function normalizeInputSound(value?: Partial<InputSoundConfig> | null): I
       ? value!.profile! : 'linear',
     volume: typeof value?.volume === 'number' && Number.isFinite(value.volume)
       ? Math.max(0, Math.min(1, value.volume)) : DEFAULT_INPUT_SOUND.volume,
+    lossless: value?.lossless === true,
   };
 }
 
