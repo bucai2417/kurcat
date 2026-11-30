@@ -122,6 +122,7 @@ interface AppSettings {
   liveCaptureEnabled: boolean;
   liveChromaColor: string;
   liveHidePet: boolean;
+  whiteKeyboard: boolean;
 }
 
 type InputEvent =
@@ -237,6 +238,7 @@ let settings: AppSettings = {
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
   liveHidePet: false,
+  whiteKeyboard: false,
 };
 
 let gameActive = false;
@@ -1040,6 +1042,11 @@ function syncMenuUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-livechroma]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.livechroma === (settings.liveChromaColor ?? 'blue'));
   });
+  const macFinishRow = document.getElementById('macbook-finish-row');
+  if (macFinishRow) macFinishRow.hidden = settings.keyboardLayout !== 'macbook';
+  document.querySelectorAll<HTMLButtonElement>('[data-macfinish]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.macfinish === (settings.whiteKeyboard ? 'white' : 'black'));
+  });
   document.querySelectorAll<HTMLButtonElement>('[data-tailmode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tailmode === (settings.tailKeyMode ?? 'smart'));
   });
@@ -1074,6 +1081,7 @@ function syncMenuUI(): void {
   engine.setKeyboardConfig(kbLayout, kbOrient, {
     scale: kbScale,
     mouseOrientation: settings.mouseOrientation,
+    white: settings.whiteKeyboard,
   });
   engine.setLightConfig(settings.keyboardLight);
   engine3d?.setLightConfig(settings.keyboardLight);
@@ -2190,7 +2198,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-livechroma], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-livechroma], [data-macfinish], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
     );
     if (!target) return;
 
@@ -2294,6 +2302,12 @@ async function bootstrap(): Promise<void> {
     if (kbLayoutAttr === '65' || kbLayoutAttr === '108' || kbLayoutAttr === 'macbook') {
       void applySettingsPatch({ keyboardLayout: kbLayoutAttr });
       closeContextMenu();
+      return;
+    }
+
+    const macFinishAttr = target.dataset.macfinish;
+    if (macFinishAttr === 'black' || macFinishAttr === 'white') {
+      void applySettingsPatch({ whiteKeyboard: macFinishAttr === 'white' });
       return;
     }
 

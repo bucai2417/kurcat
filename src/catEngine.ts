@@ -15,6 +15,7 @@ import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catS
 import type { CatNameTagConfig } from './catNameTag';
 import { CatNameTag2D } from './catNameTag2d';
 import { paintMacBookLegend } from './macbookLegend';
+import { macbookFinishes } from './macbookFinish';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { NaiwaRenderer, type NaiwaLayout, type NaiwaPaw } from './naiwaRenderer';
 import { FROG_ACTIONS, FROG_DURATIONS, type FrogAction } from './naiwaPose';
@@ -275,6 +276,7 @@ export class KuroCatEngine {
   private glowSpriteKey = '';
   private renderScale = 1.0;
   private embedded = false;
+  private whiteKeyboard = false;
   private dafeiyu = new DaFeiYuRenderer();
   private naiwa = new NaiwaRenderer();
   private nameTag2d = new CatNameTag2D();
@@ -729,10 +731,11 @@ export class KuroCatEngine {
   public setKeyboardConfig(
     layout: KeyboardLayoutId,
     orientation: KeyboardOrientation,
-    options?: { scale?: number; mouseOrientation?: MouseOrientation; propEnabled?: boolean },
+    options?: { scale?: number; mouseOrientation?: MouseOrientation; propEnabled?: boolean; white?: boolean },
   ): void {
     const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : layout === 'macbook' ? 'macbook' : '65';
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
+    this.whiteKeyboard = options?.white === true && nextLayout === 'macbook';
     const layoutChanged = this.keyboardLayout !== nextLayout;
     this.keyboardLayout = nextLayout;
     this.keyboardOrientation = nextOrientation;
@@ -4570,6 +4573,13 @@ export class KuroCatEngine {
       let topColor = kbs.keyTop;
       let sideColor = kbs.keySide;
       let textColor = kbs.keyText;
+      // MacBook layout uses its own black/white metal finish for caps and ink.
+      if (this.keyboardLayout === 'macbook') {
+        const finish = macbookFinishes[this.whiteKeyboard ? 'white' : 'black'];
+        topColor = finish.top;
+        sideColor = finish.side;
+        textColor = finish.ink;
+      }
       if (press > 0.14) {
         topColor = this.customSkin
           ? this.customSkin.accentColor

@@ -458,6 +458,9 @@ pub struct AppSettings {
     pub live_chroma_color: String,
     #[serde(default)]
     pub live_hide_pet: bool,
+    /// White MacBook keyboard finish (only meaningful when keyboard_layout == "macbook").
+    #[serde(default)]
+    pub white_keyboard: bool,
 }
 
 fn default_live_chroma_color() -> String {
@@ -612,6 +615,7 @@ impl Default for AppSettings {
             live_capture_enabled: false,
             live_chroma_color: default_live_chroma_color(),
             live_hide_pet: false,
+            white_keyboard: false,
         }
     }
 }
