@@ -443,7 +443,11 @@ fn tool_definitions() -> Value {
                     "inputSound": {"type":"object","description":"Independent keyboard/mouse effects; soundEnabled controls cat purring; Naiwa has no dedicated sounds.","properties":{"keyboard":{"type":"boolean"},"mouse":{"type":"boolean"},"profile":{"type":"string","enum":["linear","tactile","clicky","silent"]},"volume":{"type":"number","minimum":0,"maximum":1}},"additionalProperties":false},
                     "catBreed": { "type": "string" },
                     "scale": { "type": "number", "minimum": 0.2, "maximum": 1.5 },
-                    "keyboardLayout": { "type": "string", "enum": ["65", "108"] },
+                    "opacity": { "type": "number", "minimum": 0.2, "maximum": 1.0, "description": "Pet content opacity (0.2–1.0)." },
+                    "liveCaptureEnabled": { "type": "boolean", "description": "Open the KuroCat Live chroma-key capture window for OBS/Douyin/Kuaishou/Huya/Bilibili." },
+                    "liveChromaColor": { "type": "string", "enum": ["blue", "green", "magenta"] },
+                    "liveHidePet": { "type": "boolean", "description": "Hide the desktop pet while the Live capture window is active." },
+                    "keyboardLayout": { "type": "string", "enum": ["65", "108", "macbook"] },
                     "keyboardOrientation": { "type": "string", "enum": ["cat", "viewer"] },
                     "keyboardScale65": { "type": "number", "minimum": 0.6, "maximum": 1.2 },
                     "keyboardScale108": { "type": "number", "minimum": 0.6, "maximum": 1.0 },
@@ -983,6 +987,18 @@ fn execute_tool(
             }
             if let Some(scale) = args.get("scale").and_then(|v| v.as_f64()) {
                 s.scale = scale.clamp(0.20, 1.50);
+            }
+            if let Some(op) = args.get("opacity").and_then(|v| v.as_f64()) {
+                s.opacity = crate::config::normalize_opacity(op);
+            }
+            if let Some(b) = args.get("liveCaptureEnabled").and_then(|v| v.as_bool()) {
+                s.live_capture_enabled = b;
+            }
+            if let Some(v) = args.get("liveChromaColor").and_then(|v| v.as_str()) {
+                s.live_chroma_color = crate::config::normalize_live_chroma_color(v);
+            }
+            if let Some(b) = args.get("liveHidePet").and_then(|v| v.as_bool()) {
+                s.live_hide_pet = b;
             }
             if let Some(layout) = args.get("keyboardLayout").and_then(|v| v.as_str()) {
                 s.keyboard_layout = crate::config::normalize_keyboard_layout(layout);
