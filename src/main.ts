@@ -251,6 +251,10 @@ let gameActive = false;
 let gamepadActive = false;
 let privacyActive = false;
 let lastPetClickAt = 0;
+// Scruff (拎脖/掐脖) drag tracking
+let scruffGrab: 'nape' | 'choke' | 'none' = 'none';
+let scruffLastScreen = { x: 0, y: 0, t: 0 };
+let scruffDragActive = false;
 
 function normalizeKbLayout(v: string): KeyboardLayoutId {
   return v === '108' ? '108' : v === 'macbook' ? 'macbook' : '65';
@@ -1647,6 +1651,7 @@ async function bootstrap(): Promise<void> {
     gesture.cancel(); source?.classList.remove('pet-dragging');
     if (source && id !== null && source.hasPointerCapture(id)) source.releasePointerCapture(id);
     engine.onMouseUp('left'); engine3d?.onMouseUp('left');
+    if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; engine3d?.setDragging(false); }
     void invoke('set_dragging', { dragging: false }).catch(() => {});
     if (clicked) click?.();
   };
@@ -1663,6 +1668,10 @@ async function bootstrap(): Promise<void> {
         else if (result === 'sipped') showUpdateToast('🐾 猫猫准备尝一口', { autoHideMs: 1800 });
       };
       source.setPointerCapture(e.pointerId);
+      // Detect a scruff grab (nape / throat) on the 3D pet for the lift-and-dangle drag pose.
+      scruffDragActive = false;
+      scruffGrab = active3d && engine3d ? engine3d.hitTestScruff(e.clientX, e.clientY) : 'none';
+      scruffLastScreen = { x: e.screenX, y: e.screenY, t: performance.now() };
       // Keep the whole window interactive until release, even when leaving the cat silhouette.
       pressReady = invoke<number>('set_dragging', { dragging: true }).catch(() => {
         if (gesture.owns(id)) finishPress();
@@ -1675,6 +1684,21 @@ async function bootstrap(): Promise<void> {
       if (!(e.buttons & 1)) { finishPress(); return; }
       const id = gesture.move(e.screenX, e.screenY); if (id === null) return;
       propClick = null; source.classList.add('pet-dragging');
+      // Scruff drag: lift the cat and feed drag velocity (screen coords track the moving window).
+      if (scruffGrab !== 'none' && active3d && engine3d) {
+        if (!scruffDragActive) {
+          scruffDragActive = true;
+          engine3d.setDragging(true);
+          engine3d.setScruffGrip(scruffGrab);
+          scruffLastScreen = { x: e.screenX, y: e.screenY, t: performance.now() };
+        }
+        const now = performance.now();
+        const dtSec = Math.max(0.008, (now - scruffLastScreen.t) / 1000);
+        const vx = (e.screenX - scruffLastScreen.x) / dtSec / 1000;
+        const vy = (e.screenY - scruffLastScreen.y) / dtSec / 1000;
+        scruffLastScreen = { x: e.screenX, y: e.screenY, t: now };
+        engine3d.updateDragVelocity(vx, vy);
+      }
       const ready = pressReady;
       void (async () => {
         try {
@@ -1692,6 +1716,7 @@ async function bootstrap(): Promise<void> {
     source.addEventListener('pointerup', (e) => {
       if (pointerId !== e.pointerId) return;
       const clicked = gesture.release(); finishPress(clicked);
+      if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; engine3d?.setDragging(false); }
       void invoke('save_window_pos').catch(() => {});
       // Double-click on the cat triggers a zone interaction: upper body = happy pet, lower = nose boop.
       if (clicked && !propClick) {

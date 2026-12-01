@@ -1054,6 +1054,27 @@ export class KuroCatEngine3D {
   private tailPhase = 0;
   private annoy = 0;
   private lastPoke = -100;
+  // ---- Scruff (拎脖/掐脖) drag system ----
+  private readonly sScruff = new Spring1D(0, 5.0, 0.72);
+  private readonly sScruffSwing = new Spring1D(0, 2.9, 0.24);
+  private readonly sScruffPend = new Spring1D(0, 3.2, 0.30);
+  private scruffAmt = 0;
+  private scruffSwing = 0;
+  private scruffRoll = 0;
+  private scruffUntil = -100;
+  private scruffGrip: 'nape' | 'choke' = 'nape';
+  private isDragging = false;
+  private scruffDragVelX = 0;
+  private scruffShakeXDir: -1 | 0 | 1 = 0;
+  private scruffShakeXOpp = 0;
+  private scruffShakeXTimes: number[] = [];
+  private scruffShakeYDir: -1 | 0 | 1 = 0;
+  private scruffShakeYOpp = 0;
+  private scruffShakeYTimes: number[] = [];
+  private scruffShakeLastAt = -100;
+  private dizzyAmt = 0;
+  private dizzyUntil = -100;
+  private dizzyGroup: THREE.Group | null = null;
   private readonly sleepReaction = new SleepReaction();
   private groundTail = { amount: 0, lift: 0, impact: false, settled: false };
   private soothedUntil = -100;
@@ -1752,7 +1773,10 @@ export class KuroCatEngine3D {
       HEAD_CY * (1 - this.bend.squash * sHead),
       this.bend.z * wHead,
     );
-    this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
+    // Scruff: keep the head more upright than the tilted body + tilt it up a touch (被拎起微仰头).
+    const scruffPitch = this.headRot.pitch - 0.12 * this.scruffAmt;
+    const scruffRoll = this.headRot.roll - this.scruffRoll * 0.55;
+    this.headMount.rotation.set(scruffPitch, this.headRot.yaw, scruffRoll, 'YXZ');
 
     if (!this.collarGroup.visible) return;
     const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
@@ -2980,6 +3004,160 @@ export class KuroCatEngine3D {
     this.wakeRendering();
   }
 
+  // ---- Scruff (拎脖/掐脖) drag API ----
+  /** Raycasts the pet to decide whether a grab landed on the nape (拎脖) or throat (掐脖). */
+  public hitTestScruff(clientX: number, clientY: number): 'nape' | 'choke' | 'none' {
+    if (this.currentSkin?.modelProfile?.glb) return 'none'; // GLB rigs (Naiwa) have no scruff pose
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return 'none';
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = 1 - ((clientY - rect.top) / rect.height) * 2;
+    this.cursorNdc.set(nx, ny);
+    this.raycaster.setFromCamera(this.cursorNdc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.petMeshes, false);
+    if (hits.length === 0) return 'none';
+    const wy = hits[0].point.y;
+    if (wy < 1.05) return 'none';
+    // Higher on the head = nape grip; the throat band just under the chin = choke grip.
+    if (wy >= 1.15) return Math.random() < 0.5 ? 'choke' : 'nape';
+    return 'choke';
+  }
+
+  public setScruffGrip(kind: 'nape' | 'choke'): void {
+    this.scruffGrip = kind === 'choke' ? 'choke' : 'nape';
+  }
+
+  public setDragging(on: boolean, velX = 0): void {
+    const wasActive = this.isDragging || this.elapsed < this.scruffUntil;
+    this.isDragging = Boolean(on);
+    if (on) {
+      if (this.isHandoverActive()) this.cancelHandover();
+      this.scruffUntil = -100;
+      this.wake();
+      this.isCross = false;
+      this.annoy = 0;
+      this.idleAct = null;
+      this.curiousUntil = -100;
+      this.scruffDragVelX = clamp(velX, -2.8, 2.8);
+      if (!wasActive) {
+        this.resetScruffShakeDetector();
+        this.sScruff.kick(5);
+        this.sScruffSwing.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
+      }
+      this.wakeRendering();
+    } else {
+      this.scruffUntil = -100;
+      this.scruffDragVelX = 0;
+      this.resetScruffShakeDetector();
+      if (wasActive && this.scruffAmt > 0.22) this.onScruffLand();
+      this.wakeRendering();
+    }
+  }
+
+  public updateDragVelocity(velX: number, velY = 0): void {
+    if (!this.isDragging) return;
+    const cx = clamp(velX, -2.8, 2.8);
+    const cy = clamp(velY, -2.8, 2.8);
+    this.scruffDragVelX = this.scruffDragVelX * 0.40 + cx * 0.60;
+    this.sScruffSwing.kick(-cx * 2.1);
+    if (!this.privacyMode) this.recordScruffShake(cx, cy, this.elapsed);
+    this.wakeRendering();
+  }
+
+  private resetScruffShakeDetector(): void {
+    this.scruffShakeXDir = 0; this.scruffShakeXOpp = 0; this.scruffShakeXTimes = [];
+    this.scruffShakeYDir = 0; this.scruffShakeYOpp = 0; this.scruffShakeYTimes = [];
+    this.scruffShakeLastAt = -100;
+  }
+
+  private recordScruffShake(velX: number, velY: number, now: number): void {
+    if (now - this.scruffShakeLastAt > 0.70) {
+      this.scruffShakeXDir = 0; this.scruffShakeXOpp = 0;
+      this.scruffShakeYDir = 0; this.scruffShakeYOpp = 0;
+    }
+    this.scruffShakeLastAt = now;
+    const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
+    const checkAxis = (vel: number, dir: -1 | 0 | 1, opp: number, times: number[]) => {
+      const mag = Math.abs(vel);
+      if (mag < 0.08) return { dir, opp, times, triggered: false };
+      const sign: -1 | 1 = vel > 0 ? 1 : -1;
+      if (dir === 0) {
+        const nextOpp = opp + mag;
+        if (nextOpp >= 0.80) return { dir: sign, opp: 0, times, triggered: false };
+        return { dir: 0 as -1 | 0 | 1, opp: nextOpp, times, triggered: false };
+      }
+      if (sign === dir) return { dir, opp: Math.max(0, opp - mag * 0.5), times, triggered: false };
+      const nextOpp = opp + mag;
+      if (nextOpp >= 1.15) {
+        const lastTs = times.length > 0 ? times[times.length - 1] : -100;
+        const recent = times.filter((ts) => now - ts <= 2.4);
+        if (now - lastTs >= 0.09) recent.push(now);
+        const triggered = recent.length >= 3;
+        return { dir: sign, opp: 0, times: triggered ? recent.slice(-2) : recent, triggered };
+      }
+      return { dir, opp: nextOpp, times, triggered: false };
+    };
+    const rx = checkAxis(velX, this.scruffShakeXDir, this.scruffShakeXOpp, this.scruffShakeXTimes);
+    this.scruffShakeXDir = rx.dir; this.scruffShakeXOpp = rx.opp; this.scruffShakeXTimes = rx.times;
+    const ry = checkAxis(velY, this.scruffShakeYDir, this.scruffShakeYOpp, this.scruffShakeYTimes);
+    this.scruffShakeYDir = ry.dir; this.scruffShakeYOpp = ry.opp; this.scruffShakeYTimes = ry.times;
+    // Every real back-and-forth makes the cat angrier; enough shakes make it faint.
+    if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.05 * chokeMult);
+    if (rx.triggered || ry.triggered) this.triggerDizzyDemo(3.8);
+  }
+
+  public triggerDizzyDemo(durSec = 3.8): void {
+    if (this.privacyMode) return;
+    this.wake();
+    this.isCross = true;
+    this.crossSince = this.elapsed;
+    this.dizzyUntil = Math.max(this.dizzyUntil, this.elapsed + durSec);
+    this.sPitch.kick(1.6);
+    this.sSquash.kick(-0.3);
+    this.wakeRendering();
+  }
+
+  private onScruffLand(): void {
+    this.sSquash.kick(0.8);
+    this.sScruff.kick(-2);
+    if (this.dizzyAmt > 0.4) {
+      this.sSquash.kick(-1.1);
+      const head = this.headMount.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.18, 0));
+      this.spawnFx('bang', head, new THREE.Vector3(0, 0.12, 0), 0.4, 0.5);
+    }
+    this.wakeRendering();
+  }
+
+  /** Orbiting dizzy stars above the head while fainting. */
+  private updateDizzyStars(t: number): void {
+    if (this.dizzyAmt <= 0.02) {
+      if (this.dizzyGroup) this.dizzyGroup.visible = false;
+      return;
+    }
+    if (!this.dizzyGroup) {
+      const group = new THREE.Group();
+      const tex = getFxTexture('spark');
+      for (let i = 0; i < 3; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+        sprite.scale.setScalar(0.12);
+        group.add(sprite);
+      }
+      this.headMount.add(group);
+      this.dizzyGroup = group;
+    }
+    this.dizzyGroup.visible = true;
+    const a = this.dizzyAmt;
+    const r = 0.22;
+    const spin = t * 3.2;
+    this.dizzyGroup.position.set(0, 0.30, 0.05);
+    this.dizzyGroup.children.forEach((sprite, i) => {
+      const ang = spin + (i * Math.PI * 2) / 3;
+      sprite.position.set(Math.cos(ang) * r, Math.sin(ang * 2) * 0.03, Math.sin(ang) * r * 0.5);
+      sprite.scale.setScalar(0.10 + 0.05 * a);
+      (sprite as THREE.Sprite).material.opacity = 0.85 * a;
+    });
+  }
+
   public triggerCuriousDemo(durSec = 3.6): void {
     this.wake();
     this.isCross = false;
@@ -3648,6 +3826,34 @@ export class KuroCatEngine3D {
     this.rollRoot.updateMatrixWorld(true);
   }
 
+  /** Lift + sway the whole cat (rollRoot holds body/head/arms/tail) when scruffed. */
+  private applyScruffPose(): void {
+    const s = this.scruffAmt;
+    const shadowMat = this.catShadow.material as THREE.MeshBasicMaterial;
+    if (s <= 0.01 || this.rollPose.tuck > 0) {
+      if (this.rollPose.tuck <= 0) shadowMat.opacity = 0.78;
+      return;
+    }
+    const neckY = 1.35;
+    const pivotX = this.homePos.x;
+    const choke = this.scruffGrip === 'choke';
+    const roll = this.scruffRoll * (choke ? 1.3 : 1);
+    // Lift the body so it dangles from the nape; tilt around the neck pivot and sway.
+    const liftY = s * 0.45;
+    this.rollRoot.quaternion.setFromAxisAngle(this.rollAxisZ, roll);
+    const c = Math.cos(roll), sn = Math.sin(roll);
+    const rpx = pivotX * c - neckY * sn, rpy = pivotX * sn + neckY * c;
+    this.rollRoot.position.set(
+      pivotX - rpx,
+      neckY - rpy + liftY,
+      choke ? -0.06 * s : 0,
+    );
+    this.rollRoot.updateMatrixWorld(true);
+    // Shadow shrinks/fades as the cat is lifted off the desk.
+    this.catShadow.scale.setScalar(0.90 * (1 - 0.35 * s));
+    shadowMat.opacity = 0.78 * (1 - 0.55 * s);
+  }
+
   private update(dt: number): void {
     this.elapsed += dt;
     const t = this.elapsed;
@@ -3973,6 +4179,17 @@ export class KuroCatEngine3D {
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake;
 
+    // Scruff (拎脖) state solve — must run before placeHeadAndCollar reads scruffRoll.
+    const wantScruff = !this.privacyMode && !this.asleep && this.peekEdge === 'none' && (this.isDragging || t < this.scruffUntil) && this.rollPose.tuck === 0;
+    this.scruffAmt = clamp(this.sScruff.step(wantScruff ? 1 : 0, dt), 0, 1.12);
+    this.scruffSwing = clamp(this.sScruffSwing.step(0, dt), -1.2, 1.2);
+    this.scruffRoll = clamp(this.scruffAmt * this.scruffSwing * 0.21, -0.38, 0.38);
+    // Limb pendulum lags the horizontal drag velocity.
+    this.sScruffPend.step(this.scruffAmt > 0.05 ? clamp(this.scruffDragVelX, -2.4, 2.4) : 0, dt);
+    const wantDizzy = t < this.dizzyUntil;
+    this.dizzyAmt = clamp(this.dizzyAmt + (wantDizzy ? dt / 0.9 : -dt / 1.2), 0, 1);
+    this.updateDizzyStars(t);
+
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
     this.placeHeadAndCollar();
@@ -4214,6 +4431,15 @@ export class KuroCatEngine3D {
       this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
       if (this.glbActor?.supportsContacts) tuckHome.set(paw.side * .40, .28 - this.sleepAmt * .04, .63);
+      // Scruffed: paws dangle straight down from the lifted body, swinging gently.
+      if (this.scruffAmt > 0.01 && !rolling) {
+        const pend = this.sScruffPend.x * 0.18;
+        const hangX = paw.side * 0.20 + pend;
+        const hangY = 0.30 + Math.sin(this.elapsed * 2.4 + paw.side) * 0.02;
+        this.tmpPawLocal.set(hangX, hangY, 0.62);
+        const hang = this.attachLocal(this.tmpPawLocal, this.tmpV2);
+        tuckHome.lerp(hang, Math.min(1, this.scruffAmt));
+      }
 
       if (rolling) {
         this.tmpPawLocal.set(paw.side * 0.28, 0.73 + 0.045 * Math.sin(t * 5 + paw.side), 0.62);
@@ -4386,6 +4612,7 @@ export class KuroCatEngine3D {
       tongue: this.tailTap.keyId ? this.tailTap.tip : undefined, tongueWeight: rolling || this.privacyMode || this.propPhase !== 'rest' ? 0 : this.tailTap.reach,
       stomp: rolling ? 0 : this.groundTail.amount, stompLift: this.groundTail.lift });
     this.applyGroundRoll();
+    this.applyScruffPose();
     this.glbActor?.roll(this.rollPose);
     if (this.glbActor?.supportsContacts) this.glbActor.finishFrame(dt);
 
