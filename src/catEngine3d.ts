@@ -1910,7 +1910,14 @@ export class KuroCatEngine3D {
     }
     if (!show) {
       this.angerSprite.visible = false;
-      if (this.propHandle) this.propHandle.group.visible = false;
+      if (this.propHandle) {
+        this.propHandle.group.visible = false;
+        this.propHandle.shadow.visible = false;
+      }
+    } else if (this.propHandle && this.propEnabled) {
+      // Restore the prop that the handover stage hid (it is not re-created on swap).
+      this.propHandle.group.visible = true;
+      this.propHandle.shadow.visible = true;
     }
   }
 
