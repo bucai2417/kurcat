@@ -17,6 +17,7 @@ import type { ModelMode } from './modelPack';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { KuroCatEngine, type KeyboardOrientation, type TailKeyMode, DEFAULT_TAIL_KEY_IDS } from './catEngine';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import { AgentCompanionController, type AgentCompanionEvent } from './agentCompanion';
@@ -2233,6 +2234,8 @@ async function bootstrap(): Promise<void> {
     engine3d?.onDesktopStageCancelled(ev.payload.stageId);
   });
 
+  void setupFileDrop();
+
   await safeListen<boolean>('kuro-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     inputSounds.setPrivacy(privacyActive);
@@ -2633,6 +2636,43 @@ async function bootstrap(): Promise<void> {
     }
   } catch {
     // Non-Win7 or unsupported: keep native transparency untouched
+  }
+}
+
+/** Dropping files/folders onto the pet feeds them to the cat and moves them to the Recycle Bin. */
+async function setupFileDrop(): Promise<void> {
+  if (isPreview) return;
+  try {
+    const webview = getCurrentWebview();
+    await webview.onDragDropEvent((event) => {
+      const p = event.payload;
+      if (p.type === 'over') {
+        canvas.classList.add('pet-drag-target');
+        canvas3d?.classList.add('pet-drag-target');
+      } else if (p.type === 'leave') {
+        canvas.classList.remove('pet-drag-target');
+        canvas3d?.classList.remove('pet-drag-target');
+      } else if (p.type === 'drop') {
+        canvas.classList.remove('pet-drag-target');
+        canvas3d?.classList.remove('pet-drag-target');
+        const paths = (p as { paths?: string[] }).paths ?? [];
+        if (paths.length === 0) return;
+        void invoke<number>('delete_to_recycle_bin', { paths })
+          .then((count) => {
+            if (count > 0) {
+              if (active3d && engine3d) engine3d.triggerEatFile();
+              else engine.triggerEatFile();
+              showUpdateToast(`🐾 已吃掉 ${count} 个文件（进回收站，可恢复）`, { autoHideMs: 2600 });
+            }
+          })
+          .catch((err) => {
+            console.warn('file drop delete failed:', err);
+            showUpdateToast('🥺 这个没法吃（仅支持 Windows，且需可访问）', { autoHideMs: 2600 });
+          });
+      }
+    });
+  } catch (err) {
+    console.warn('file drop listener unavailable:', err);
   }
 }
 

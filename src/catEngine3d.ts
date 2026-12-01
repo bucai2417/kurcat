@@ -2989,6 +2989,28 @@ export class KuroCatEngine3D {
     this.sEars.kick(2.2);
   }
 
+  /** A dropped file was "eaten": a quick chomp + satisfied squint (deletion feedback). */
+  public triggerEatFile(): void {
+    this.wake();
+    this.isCross = false;
+    this.annoy = 0;
+    this.curiousUntil = -100;
+    this.sSquash.kick(1.4);
+    this.sEars.kick(1.2);
+    // Reuse the treat bliss envelope for a satisfied squint + blush.
+    this.treatBlissAmt = Math.max(this.treatBlissAmt, 0.85);
+    const head = this.headMount.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.28, 0.06));
+    for (const side of [-1, 0, 1] as const) {
+      this.spawnFx(
+        side === 0 ? 'spark' : 'heart',
+        head.clone().add(new THREE.Vector3(side * 0.2, 0, 0)),
+        new THREE.Vector3(side * 0.16, 0.42, 0.03),
+        0.22,
+        1.1,
+      );
+    }
+  }
+
   public triggerCrossDemo(): void {
     this.wake();
     this.curiousUntil = -100;

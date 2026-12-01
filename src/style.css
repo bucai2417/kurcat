@@ -1024,3 +1024,12 @@ html.win7-ulw-mode .update-toast {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* File-drop feedback: highlight the pet while a file is dragged over it */
+#pet-canvas.pet-drag-target,
+#pet-canvas-3d.pet-drag-target {
+  outline: 2px dashed rgba(200, 245, 56, 0.7);
+  outline-offset: -6px;
+  border-radius: 16px;
+  filter: drop-shadow(0 0 12px rgba(200, 245, 56, 0.35));
+}

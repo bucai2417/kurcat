@@ -604,6 +604,13 @@ export class KuroCatEngine {
   }
 
   /** Plays one of the idle behaviours right now (also used by MCP / the menu). */
+  /** A dropped file was "eaten": a cozy satisfied reaction (deletion feedback). */
+  public triggerEatFile(): void {
+    this.wakeRendering();
+    this.spawnHeartParticle(true);
+    this.triggerIdleAction('cuddle');
+  }
+
   public triggerIdleAction(rawKind: string, fromMenu = false): boolean {
     if (this.privacyMode) return false;
     if (rawKind === 'calm') { this.calmSleepReaction(); return true; }

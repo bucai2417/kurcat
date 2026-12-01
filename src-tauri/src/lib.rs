@@ -872,6 +872,48 @@ fn get_app_version() -> String {
     updater::CURRENT_VERSION.to_string()
 }
 
+/// Move dropped files/folders to the OS Recycle Bin (Windows only). Returns the count moved.
+/// Uses SHFileOperationW with FOF_ALLOWUNDO so the delete is reversible from the Recycle Bin.
+#[tauri::command]
+fn delete_to_recycle_bin(paths: Vec<String>) -> Result<usize, String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::{
+            SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+            FO_DELETE, SHFILEOPSTRUCTW,
+        };
+        let existing: Vec<&String> = paths
+            .iter()
+            .filter(|p| !p.trim().is_empty() && std::path::Path::new(p).exists())
+            .collect();
+        if existing.is_empty() {
+            return Ok(0);
+        }
+        // SHFileOperationW needs a double-null-terminated UTF-16 path list.
+        let mut wide: Vec<u16> = Vec::new();
+        for p in &existing {
+            wide.extend(std::ffi::OsStr::new(p.as_str()).encode_wide());
+            wide.push(0);
+        }
+        wide.push(0);
+        let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
+        op.wFunc = FO_DELETE as u32;
+        op.pFrom = wide.as_ptr();
+        op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI) as u16;
+        let rc = unsafe { SHFileOperationW(&mut op) };
+        if rc != 0 || op.fAnyOperationsAborted != 0 {
+            return Err(format!("回收站操作失败 (code {})", rc));
+        }
+        Ok(existing.len())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = paths;
+        Err("仅支持 Windows 回收站".to_string())
+    }
+}
+
 #[tauri::command]
 async fn check_for_update() -> Result<updater::UpdateInfo, String> {
     tauri::async_runtime::spawn_blocking(updater::check_latest_update)
@@ -2478,6 +2520,7 @@ pub fn run() {
             get_mcp_config,
             get_agent_hooks_config,
             get_app_version,
+            delete_to_recycle_bin,
             update_settings,
             set_menu_open,
             set_dragging,
