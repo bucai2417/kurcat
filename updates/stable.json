@@ -1,5 +1,87 @@
 [
   {
+    "tag_name": "v1.0.2",
+    "html_url": "https://github.com/bucai2417/kurcat/releases/tag/v1.0.2",
+    "body": "# DIY-Cat 1.0.2\r\n\r\nDIY-Cat 1.0.2 让桌面宠物「可以被拎起来」：3D 猫与奶蛙支持拎脖/掐脖拖拽，四肢自然下垂摇摆，猛晃会逐渐生气、持续摇晃会晕倒；同时新增可握持的 3D 游戏手柄道具，并修复边缘窥探导致的卡死与 3D 帧率问题。\r\n\r\n## 更新内容\r\n\r\n### 🐾 拎脖拖拽（3D 猫 + 奶蛙）\r\n\r\n- **拎起 / 掐脖**：拖动 3D 猫或奶蛙时，宠物被从后颈拎起，身体悬空、四肢自然下垂并随拖动方向摇摆。命中头部为拎脖、颈部下沿为掐脖，两者表现略有不同（掐脖前倾、摇摆更剧烈）。\r\n- **逐渐生气**：反复左右/上下猛晃会让它越来越生气——飞机耳、龇牙、手脚乱抓。\r\n- **摇晃到晕**：持续剧烈摇晃会让它晕过去，头顶转圈星星；晕后手脚停止乱抓，只随拖拽被动摆动，松手落地有回弹与冲击反馈。\r\n- **奶蛙专属**：奶蛙没有 scruff 骨骼，改用整体抬升与骨架歪头、垂臂实现同样的被拎起观感；生气与晕倒由骨架表情与四肢摆动表达。\r\n\r\n### 🎮 3D 游戏手柄\r\n\r\n- **可握持的 Pro 手柄**：设置里选「游戏手柄」后，键盘与鼠标换成一只摆在桌面的 Pro 手柄（机身、双摇杆、ABXY、十字键、肩键与扳机、呼吸 LED）。猫的双爪与尾巴作为“第三只手”按住摇杆、按键和扳机，摇杆倾斜带动身体侧倾。\r\n- **预览模式**：新增「预览」，无需真实手柄即可看到猫握着手柄、按键与摇杆联动的完整状态，方便检查模型。\r\n- **自动 / 常开 / 关闭**：沿用「自动（接入才响应）」「常开」「关闭」三档，并新增「预览」。\r\n\r\n### 🖥️ 边缘防卡死\r\n\r\n- **贴边可拖回**：宠物拖到屏幕左/右边缘会触发边缘窥探（只露半个头）。此前命中区域不跟随，导致可见的头部点不到、拖不动而卡死。现在窥探期间命中区域覆盖可见头部，随时可抓回；开始拖动即恢复完整身形。\r\n\r\n### ⚡ 3D 性能与切换优化\r\n\r\n- **全速动画节流修正**：全速动画改为与垂直同步对齐的跳帧节流。修正了 60 Hz 显示器误跳帧、实际只有约 30 fps 的问题，同时仍在高刷屏上稳在 60 / 30 fps。\r\n- **手柄预览不再降帧**：预览模式不再误触发「游戏省电」的 30 fps 降帧。\r\n- **切换更顺滑**：切换猫咪立即唤醒渲染循环，落地弹跳不再因停留在空闲帧率而卡一下。\r\n- **交互状态全速**：拖拽、晕倒、猫条等交互状态始终以全速渲染，避免动作发顿。\r\n\r\n### 📦 其他\r\n\r\n- 版本号升级到 1.0.2；设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型包格式保持兼容。\r\n\r\n## 下载选择\r\n\r\n| 系统 | 文件 | 说明 |\r\n| --- | --- | --- |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.2-x64-setup.exe` | 安装版 |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.2-x64-portable.zip` / `DIY-Cat-1.0.2-windows-x64.exe` | 便携版 |\r\n| macOS Intel / Apple Silicon | `DIY-Cat-v1.0.2-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |\r\n| Linux amd64 / arm64 | `DIY-Cat-v1.0.2-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |\r\n| Android 8.0+ | `DIY-Cat-1.0.2-android.apk` | 2D 悬浮宠物，另附 SHA-256 |\r\n| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.0.2-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |\r\n\r\n## 使用方法\r\n\r\n1. 安装或解压对应平台的文件后启动。macOS 首次运行按系统提示授予辅助功能与输入监控权限；Android 需允许显示在其他应用上层。\r\n2. **拎脖拖拽**：在 3D 模式下从宠物头部/颈部按住拖动即可把它拎起；左右猛晃几次会生气，继续摇晃会晕倒。\r\n3. **游戏手柄**：右键宠物 → 设置 → 猫咪 → 游戏手柄，选「预览」可立即看到猫握着手柄；接入真实手柄后选「自动」即可用摇杆/按键操作。\r\n4. 从宠物或道具处按住拖动可移动窗口，原地点击道具触发使用。锁定鼠标穿透后按住 Alt 可临时操作宠物。\r\n\r\n## 从 1.0.1 升级\r\n\r\n直接覆盖安装即可。设置目录、MCP 服务 ID 与模型包格式保持兼容，无需重新制作模型包。\r\n\r\n## 制作与发布教程\r\n\r\n- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/RESOURCE_AUTHORING.md)\r\n- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/model-packs.md)\r\n- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.0.2/model-store/README.md)\r\n- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/ANDROID.md)\r\n- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/LEGACY_WINDOWS.md)\r\n\r\n## 当前范围与验证说明\r\n\r\n- 拎脖拖拽目前用于 3D 猫与内置奶蛙；2D 与通用 `three-glb-v1` 模型不适用。\r\n- 奶蛙的趴睡姿态尚未制作。\r\n- 「多模型」指模型库保存和切换，桌面当前显示一只宠物。\r\n- Android 当前仅提供 2D 悬浮宠物，不含桌面版 3D、模型手柄和 MCP。\r\n- Win7 / 8.1 包使用专用 Rust 目标和旧系统透明呈现路径，需兼容的 WebView2 109 与系统运行库；**通过编译不代表已完成旧系统真机兼容测试**。\r\n- 本次使用 GitHub Actions 编译；自动检查涵盖 TypeScript、资源与模型协议、行为测试及平台构建。尚未完成各目标系统的交互实测，欢迎在 Issues 提供系统版本和复现步骤。\r\n",
+    "published_at": "2026-12-01T14:08:11Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "DIY-Cat-1.0.2-android.apk",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-android.apk",
+        "size": 5508164,
+        "digest": "sha256:1815f3f13446a0978abb688d71fb3ce097519ae80e9adaf6da01f7125b69391d"
+      },
+      {
+        "name": "DIY-Cat-1.0.2-android.apk.sha256",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-android.apk.sha256",
+        "size": 92,
+        "digest": "sha256:5191aa317df64543128389624524c30a9195555df6887d78360ab50f6ceabc3e"
+      },
+      {
+        "name": "DIY-Cat-1.0.2-win7-x64-experimental.zip",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-win7-x64-experimental.zip",
+        "size": 14576787,
+        "digest": "sha256:a18ea8d9cd483fb0e782bf95be24fc2049731141793724bbe94a9bc375a6b2a7"
+      },
+      {
+        "name": "DIY-Cat-1.0.2-windows-x64.exe",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-windows-x64.exe",
+        "size": 21414400,
+        "digest": "sha256:4b9ddb500ab603f281dc366328894121c1f1db116be1a265f682d97ad54bbb79"
+      },
+      {
+        "name": "DIY-Cat-1.0.2-x64-portable.zip",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-x64-portable.zip",
+        "size": 14717853,
+        "digest": "sha256:106cb11f4bc86cb9d340c5e26789b54c2832143d5f554a1682573f78b04f3aa6"
+      },
+      {
+        "name": "DIY-Cat-1.0.2-x64-setup.exe",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-1.0.2-x64-setup.exe",
+        "size": 13373556,
+        "digest": "sha256:d181ef0253a02191100c38653474cacc367611960baf0b4051f8c73a659937c7"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-linux-amd64.AppImage",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-linux-amd64.AppImage",
+        "size": 93223416,
+        "digest": "sha256:91025919ae7687a35ddb42fb0fdeb131b678a3f79fafb85f05b6a987a58a2594"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-linux-amd64.deb",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-linux-amd64.deb",
+        "size": 14786710,
+        "digest": "sha256:1ee7ac7449e7566a0eeac0cc62a08859f5ba3d66f2ab13ac592981c44d8da46b"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-linux-arm64.AppImage",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-linux-arm64.AppImage",
+        "size": 91306504,
+        "digest": "sha256:135b68e16027777086d65a9b6eede19dfc334d99f00ef1d1e24deb19f23720e0"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-linux-arm64.deb",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-linux-arm64.deb",
+        "size": 14732652,
+        "digest": "sha256:a1fc9b78d0fb4861cbc47363b914e85c3a3950e335e2fb498d1f14317dc1efd9"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-macos-universal.app.tar.gz",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-macos-universal.app.tar.gz",
+        "size": 30251729,
+        "digest": "sha256:546ab53812822c4f9272170a2fdd579036b8cdfb55f90755013c9d8ad6350904"
+      },
+      {
+        "name": "DIY-Cat-v1.0.2-macos-universal.dmg",
+        "browser_download_url": "https://github.com/bucai2417/kurcat/releases/download/v1.0.2/DIY-Cat-v1.0.2-macos-universal.dmg",
+        "size": 30797820,
+        "digest": "sha256:5ac2aef8abd7aec0dfef818fd39eeb63e421103387fd4f2c9518a481cd6187dd"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.0.1",
     "html_url": "https://github.com/bucai2417/kurcat/releases/tag/v1.0.1",
     "body": "# DIY-Cat 1.0.1\r\n\r\n后续随缘更新吧，大家可以自己DIY\r\n\r\nDIY-Cat-1.0.1-windows-x64.exe直接启动无需安装\r\n\r\nDIY-Cat 1.0.1 把奶蛙的 3D 形态做成开箱可用：内置连续蒙皮模型随安装包分发，无需导入或联网。同时修复了 1.0.0 遗留的构建问题——内置 GLB 之前没有被真正打包进安装包。\r\n\r\n## 更新内容\r\n\r\n### 🐸 3D 奶蛙内置\r\n\r\n- **开箱即用**：模型库选「奶蛙」后切到 3D 即可，模型随应用分发，不依赖网络。修复了 1.0.0 中内置 GLB 未被打包、3D 模式加载失败后静默回退 2D 的问题。\r\n- **复用猫咪交互引擎**：`three-naiwa-v1` 接入键盘、鼠标、道具、连续输入情绪、睡眠与小动作控制。双手跟随真实接触点，软臂末端沿掌心方向衔接并分散扭转；肩根至手腕沿同一条连续曲线弯曲，随抬手、前伸变化，胸部同步配合。\r\n- **视线与表情**：眼睛先看向鼠标、头部随后平滑转向，瞳孔随好奇、兴奋和生气变化。生气由眼皮和嘴型表达，所有情绪下都禁用鼓腮。\r\n- **五种道具**：饮用时配合杯口或吸管张嘴并轻微吞咽；汽水放杯后张圆嘴打嗝、嘴边冒泡，输入可结束回味。五种道具有不同回味。\r\n- **专属动作**：伸缩舌头接替原尾巴按键、脚跺地、无声吸鼻涕、检查手掌；招手带动肩胸、头部和手指；打滚按侧倒、抱手、交替蹬腿、撑起坐稳衔接；坐着打盹会闭眼流口水。\r\n- **伸懒腰**：按收身、左右错峰抬臂、开胸张嘴打哈欠、闭嘴回落衔接，哈欠同步闭眼、轻微仰头；输入打断时渐闭嘴并平滑回桌。\r\n\r\n### ⚡ 3D 运行时提速\r\n\r\n- **单帧开销降低约六成**：手臂求解与躯干包络改用复用缓存对象，躯干包络按固定节拍刷新并在手臂模式或大幅姿态变化时立即重算。实测单帧从 2.94 ms 降到 1.27 ms。\r\n- **加载更快**：内置模型只按内容签名校验一次，切换模型不再重复计算整份 GLB 的哈希；独占缓冲区时省去一次全量拷贝。\r\n\r\n### 🔧 模型资产修正\r\n\r\n- 停用旧鼓腮形态键与动画轨道，`CheekPuff.L / R` 目标顶点与基础网格相同，名称保留用于旧模型识别。\r\n- 呼吸形变改为胸腔前后起伏，权重在头部以下截止，嘴巴两侧不再被撑开。\r\n- 肩胸联动、手腕形变与伸懒腰哈欠时序调整。\r\n\r\n### 📦 其他\r\n\r\n- 模型目录往返校验不再丢失 GLB 资源字段。\r\n- 加固更新检查与资源枚举校验。\r\n\r\n## 下载选择\r\n\r\n| 系统 | 文件 | 说明 |\r\n| --- | --- | --- |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.1-x64-setup.exe` | 安装版 |\r\n| Windows 10 / 11 x64 | `DIY-Cat-1.0.1-x64-portable.zip` / `DIY-Cat-1.0.1-windows-x64.exe` | 便携版 |\r\n| macOS Intel / Apple Silicon | `DIY-Cat-v1.0.1-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |\r\n| Linux amd64 / arm64 | `DIY-Cat-v1.0.1-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |\r\n| Android 8.0+ | `DIY-Cat-1.0.1-android.apk` | 2D 悬浮宠物，另附 SHA-256 |\r\n| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.0.1-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |\r\n\r\n## 使用方法\r\n\r\n1. 安装或解压对应平台的文件后启动。macOS 首次运行按系统提示授予辅助功能与输入监控权限；Android 需允许显示在其他应用上层。\r\n2. 右键宠物打开设置 → 模型库，选择「宠物」后选「奶蛙」，再切到 3D 模式。内置模型无需下载。\r\n3. 从宠物或道具处按住拖动可移动窗口，原地点击道具触发使用。锁定鼠标穿透后按住 Alt 可临时操作宠物。\r\n4. 在音效设置中分别控制呼噜、键盘、鼠标声音，并选择轴体音色。\r\n\r\n## 从 1.0.0 升级\r\n\r\n直接覆盖安装即可。设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型包格式保持兼容，无需重新制作模型包。\r\n\r\n如果你在 1.0.0 中手动导入过奶蛙 3D 模型副本，可以删除该副本——1.0.1 已内置，选「奶蛙」的 3D 模式即可。\r\n\r\n## 制作与发布教程\r\n\r\n- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/RESOURCE_AUTHORING.md)\r\n- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/model-packs.md)\r\n- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.0.1/model-store/README.md)\r\n- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/ANDROID.md)\r\n- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.0.1/docs/LEGACY_WINDOWS.md)\r\n\r\n## 当前范围与验证说明\r\n\r\n- 3D 奶蛙仍需完整骨架签名校验；通用 `three-glb-v1` 仅播放映射片段，不具备道具抓握。尚不支持 VRM / Live2D 和任意骨架自动重定向。\r\n- 奶蛙的趴睡姿态尚未制作。\r\n- 「多模型」指模型库保存和切换，桌面当前显示一只宠物。\r\n- Android 当前仅提供 2D 悬浮宠物，不含桌面版 3D、模型商城和 MCP。\r\n- Win7 / 8.1 包使用专用 Rust 目标和旧系统透明呈现路径，需兼容的 WebView2 109 与系统运行库；**通过编译不代表已完成旧系统真机兼容测试**。\r\n- 本次使用 GitHub Actions 编译；自动检查涵盖 TypeScript、资源与模型协议、行为测试及平台构建。尚未完成各目标系统的交互实测，欢迎在 Issues 提供系统版本和复现步骤。\r\n",
