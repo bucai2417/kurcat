@@ -112,6 +112,7 @@ interface AppSettings {
   renderMode: '2d' | '3d';
   collarColor: string;
   headphoneMode: 'auto' | 'on' | 'off';
+  gamepadMode: 'auto' | 'off' | 'on';
   tailKeyMode: TailKeyMode;
   tailKeyIds: string[];
   obsEnabled: boolean;
@@ -229,6 +230,7 @@ let settings: AppSettings = {
   renderMode: '2d',
   collarColor: 'none',
   headphoneMode: 'off',
+  gamepadMode: 'auto',
   tailKeyMode: 'smart',
   tailKeyIds: [...DEFAULT_TAIL_KEY_IDS],
   obsEnabled: false,
@@ -245,6 +247,7 @@ let settings: AppSettings = {
 };
 
 let gameActive = false;
+let gamepadActive = false;
 let privacyActive = false;
 let lastPetClickAt = 0;
 
@@ -252,11 +255,19 @@ function normalizeKbLayout(v: string): KeyboardLayoutId {
   return v === '108' ? '108' : v === 'macbook' ? 'macbook' : '65';
 }
 
-/** Headphones are a 3D-only cosmetic; "auto" wears them while a game is running. */
+/** Headphones are a 3D-only cosmetic; "auto" wears them while a game or gamepad is active. */
 function shouldWearHeadphonesNow(): boolean {
   if (settings.headphoneMode === 'on') return true;
   if (settings.headphoneMode === 'off') return false;
-  return gameActive;
+  return gameActive || gamepadActive;
+}
+
+/** Whether gamepad input should drive the pet: off = never, on = always, auto = only when a pad is connected. */
+function shouldUseGamepadNow(): boolean {
+  const gm = settings.gamepadMode === 'off' || settings.gamepadMode === 'on' ? settings.gamepadMode : 'auto';
+  if (gm === 'on') return true;
+  if (gm === 'off') return false;
+  return gamepadActive;
 }
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -906,6 +917,17 @@ function gpMouseMove(nx: number, ny: number): void {
 
 function handleGamepadState(st: GamepadState): void {
   const nowActive = Boolean(st.active);
+  // Respect the gamepad mode: when disabled, release any held virtual keys so none get stuck.
+  if (!shouldUseGamepadNow()) {
+    if (gpPrevButtons !== 0) {
+      for (const [bit, vk] of GP_BUTTON_VK) if (gpPrevButtons & bit) gpKeyUp(vk);
+      gpPrevButtons = 0;
+    }
+    if (gpPrevLt) { gpKeyUp(0x20); gpPrevLt = false; }
+    if (gpPrevRt) { gpKeyUp(0x0D); gpPrevRt = false; }
+    if (gpActive) { gpActive = false; if (active3d && engine3d) engine3d.setGameActive(gameActive); }
+    return;
+  }
   if (nowActive !== gpActive) {
     gpActive = nowActive;
     if (active3d && engine3d) engine3d.setGameActive(nowActive || gameActive);
@@ -1052,6 +1074,9 @@ function syncMenuUI(): void {
   });
   document.querySelectorAll<HTMLButtonElement>('[data-headphone]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.headphone === (settings.headphoneMode ?? 'off'));
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-gamepadmode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.gamepadmode === (settings.gamepadMode ?? 'auto'));
   });
   document.querySelectorAll<HTMLButtonElement>('[data-nametag]').forEach((btn) => {
     const on = settings.catNameTag?.enabled === true;
@@ -2192,6 +2217,9 @@ async function bootstrap(): Promise<void> {
   });
 
   await safeListen<GamepadState>('kuro-gamepad', (ev) => {
+    const prev = gamepadActive;
+    gamepadActive = Boolean(ev.payload.active);
+    if (gamepadActive !== prev) engine3d?.setHeadphones(shouldWearHeadphonesNow());
     handleGamepadState(ev.payload);
   });
 
@@ -2235,7 +2263,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-nametag], [data-livechroma], [data-macfinish], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-mouseorient], [data-rendermode], [data-collar], [data-headphone], [data-gamepadmode], [data-nametag], [data-livechroma], [data-macfinish], [data-tailmode], [data-obstoggle], [data-lightfx], [data-lightcolor], [data-lightpreset], [data-lightmode], [data-palettecolor], [data-edgelight], [data-backlit], [data-deskskin], [data-propkind], [data-propside], [data-idleaction], [data-diy], [data-kcedit], [data-kcswatch], [data-kcclear], [data-kcemoji]',
     );
     if (!target) return;
 
@@ -2303,6 +2331,10 @@ async function bootstrap(): Promise<void> {
     const propKind = target.dataset.propkind;
     if (propKind) {
       patchProp({ kind: propKind as PropKind, enabled: true });
+      // Choosing 猫条 starts the dedicated 3D lick system immediately (2D falls back to the prop).
+      if (propKind === 'treat' && active3d && engine3d) {
+        engine3d.startTreatMode((settings.propConfig.treatFlavor ?? 'tuna'));
+      }
       return;
     }
 
@@ -2371,6 +2403,16 @@ async function bootstrap(): Promise<void> {
     const headphoneAttr = target.dataset.headphone;
     if (headphoneAttr === 'auto' || headphoneAttr === 'on' || headphoneAttr === 'off') {
       void applySettingsPatch({ headphoneMode: headphoneAttr });
+      return;
+    }
+
+    const gamepadAttr = target.dataset.gamepadmode;
+    if (gamepadAttr === 'auto' || gamepadAttr === 'on' || gamepadAttr === 'off') {
+      settings.gamepadMode = gamepadAttr;
+      void applySettingsPatch({ gamepadMode: gamepadAttr });
+      // Re-evaluate headphones and release any held gamepad keys immediately on mode change.
+      engine3d?.setHeadphones(shouldWearHeadphonesNow());
+      handleGamepadState({ active: gamepadActive, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 });
       return;
     }
 

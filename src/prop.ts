@@ -1,31 +1,10 @@
 export type PropKind = 'cola' | 'coffee' | 'boba' | 'energy' | 'pudding' | 'treat';
 export type PropSide = 'left' | 'right' | 'auto';
 
-/** Flavour of the lickable cat treat (猫条). */
-export type TreatFlavor = 'tuna' | 'chicken' | 'salmon' | 'bonito';
-
-export interface TreatFlavorSpec {
-  id: TreatFlavor;
-  name: string;
-  icon: string;
-  tubePrimary: string;
-  tubeDark: string;
-  tubeLight: string;
-  stripeColor: string;
-  pureeColor: string;
-  pureeSpeck: string;
-}
-
-export const TREAT_FLAVORS: Record<TreatFlavor, TreatFlavorSpec> = {
-  tuna: { id: 'tuna', name: '金枪鱼猫条', icon: '🐟', tubePrimary: '#bf4c54', tubeDark: '#872f37', tubeLight: '#e39ca0', stripeColor: '#d4b072', pureeColor: '#dbb592', pureeSpeck: '#be916c' },
-  chicken: { id: 'chicken', name: '鲜鸡肉猫条', icon: '🍗', tubePrimary: '#cc853b', tubeDark: '#91571e', tubeLight: '#e9c08e', stripeColor: '#d8b97c', pureeColor: '#e6cca6', pureeSpeck: '#c8aa7f' },
-  salmon: { id: 'salmon', name: '三文鱼猫条', icon: '🍣', tubePrimary: '#cf776e', tubeDark: '#974a42', tubeLight: '#ebbcb6', stripeColor: '#dbb884', pureeColor: '#e4b79a', pureeSpeck: '#c79374' },
-  bonito: { id: 'bonito', name: '海盐鲣鱼猫条', icon: '🌊', tubePrimary: '#4d7c9e', tubeDark: '#2f5370', tubeLight: '#97bad4', stripeColor: '#c9b385', pureeColor: '#d8bc9a', pureeSpeck: '#b89874' },
-};
-
-export const TREAT_FLAVOR_LIST: readonly TreatFlavorSpec[] = [
-  TREAT_FLAVORS.tuna, TREAT_FLAVORS.chicken, TREAT_FLAVORS.salmon, TREAT_FLAVORS.bonito,
-];
+// Treat flavour types/colours live in treatTypes.ts (shared with the 3D lick system).
+export { TREAT_FLAVORS, TREAT_FLAVOR_LIST } from './treatTypes';
+export type { TreatFlavor, TreatFlavorSpec } from './treatTypes';
+import type { TreatFlavor } from './treatTypes';
 
 export interface PropConfig {
   enabled: boolean;

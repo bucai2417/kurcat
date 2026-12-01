@@ -323,6 +323,52 @@ export class CatAudio {
     return this.handoverOut;
   }
 
+  // ---- Churu treat (喂猫条) synthesized SFX ----
+  private treatBlip(freq: number, dur: number, type: OscillatorType, peak: number, startFreq?: number): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      if (startFreq !== undefined) {
+        osc.frequency.setValueAtTime(startFreq, t0);
+        osc.frequency.exponentialRampToValueAtTime(freq, t0 + dur);
+      } else {
+        osc.frequency.setValueAtTime(freq, t0);
+      }
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(peak, t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(this.getMasterOutput(ctx));
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch {
+      // Autoplay blocked — stay silent.
+    }
+  }
+
+  /** Short wet "lick" tick. */
+  public playTreatLick(): void {
+    if (!this.enabled) return;
+    this.treatBlip(880 + Math.random() * 260, 0.07, 'sine', 0.05, 520);
+  }
+
+  /** Satisfied rising finish. */
+  public playTreatFinish(): void {
+    if (!this.enabled) return;
+    this.treatBlip(660, 0.16, 'sine', 0.07, 440);
+    window.setTimeout(() => this.treatBlip(990, 0.2, 'sine', 0.06, 780), 90);
+  }
+
+  /** Playful paw swat. */
+  public playTreatSwat(): void {
+    if (!this.enabled) return;
+    this.treatBlip(300, 0.1, 'triangle', 0.08, 460);
+  }
+
   private static async fetchAudioArrayBuffer(url: string): Promise<ArrayBuffer> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`audio fetch ${res.status}`);

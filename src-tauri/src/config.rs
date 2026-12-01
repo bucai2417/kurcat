@@ -432,6 +432,8 @@ pub struct AppSettings {
     pub collar_color: String,
     #[serde(default = "default_headphone_mode")]
     pub headphone_mode: String,
+    #[serde(default = "default_gamepad_mode")]
+    pub gamepad_mode: String,
     #[serde(default = "default_tail_key_mode")]
     pub tail_key_mode: String,
     #[serde(default = "default_tail_key_ids")]
@@ -532,6 +534,18 @@ pub fn normalize_headphone_mode(raw: &str) -> String {
     }
 }
 
+fn default_gamepad_mode() -> String {
+    "auto".to_string()
+}
+
+pub fn normalize_gamepad_mode(raw: &str) -> String {
+    match raw.trim() {
+        "off" => "off".to_string(),
+        "on" => "on".to_string(),
+        _ => "auto".to_string(),
+    }
+}
+
 fn default_tail_key_mode() -> String {
     "smart".to_string()
 }
@@ -611,6 +625,7 @@ impl Default for AppSettings {
             render_mode: default_render_mode(),
             collar_color: default_collar_color(),
             headphone_mode: default_headphone_mode(),
+            gamepad_mode: default_gamepad_mode(),
             tail_key_mode: default_tail_key_mode(),
             tail_key_ids: default_tail_key_ids(),
             obs_enabled: false,
@@ -668,6 +683,7 @@ pub fn load_settings() -> AppSettings {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
             parsed.input_sound = parsed.input_sound.normalized();
+            parsed.gamepad_mode = normalize_gamepad_mode(&parsed.gamepad_mode);
             normalize_accessories(&mut parsed.desk_accessories);
             if parsed.keycap_overrides3d.is_none() {
                 parsed.keycap_overrides3d = Some(parsed.keycap_overrides.clone());
