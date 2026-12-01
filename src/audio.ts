@@ -42,6 +42,7 @@ export class CatAudio {
       }
     } else if (this.masterGain && this.ctx) {
       // Re-enabling must start silent; setPurrIntensity is the only thing that raises the level.
+      this.stopPurrSample();
       this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
       this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
       if (!this.outputConnected) this.masterGain.connect(this.ctx.destination);
