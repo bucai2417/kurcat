@@ -66,44 +66,51 @@
           <button class="kb-pill" data-nametag="on">挂猫牌</button>
         </div>
         <div class="nametag-editor" id="nametag-editor" hidden>
-          <label class="sound-profile-label" for="nametag-name">名牌名字</label>
-          <input type="text" id="nametag-name" class="nametag-name-input" maxlength="16" placeholder="Kuro" />
-          <label class="sound-profile-label" for="nametag-material">材质</label>
-          <select id="nametag-material" class="sound-profile">
-            <option value="silver">银 · 冷银拉丝</option>
-            <option value="gold">金 · 暖金</option>
-            <option value="rose">玫瑰金</option>
-            <option value="cobalt">钴蓝</option>
-            <option value="obsidian">黑曜石</option>
-            <option value="cream">奶油白</option>
-            <option value="crimson">绯红</option>
-          </select>
-          <label class="sound-profile-label" for="nametag-strap">挂绳</label>
-          <select id="nametag-strap" class="sound-profile">
-            <option value="red">红绳</option>
-            <option value="blue">蓝绳</option>
-            <option value="caramel">焦糖</option>
-            <option value="pink">粉绳</option>
-            <option value="green">绿绳</option>
-            <option value="black">黑绳</option>
-            <option value="steelchain">钢珠链</option>
-            <option value="chain">金属链</option>
-          </select>
-          <label class="sound-profile-label" for="nametag-size">尺寸</label>
-          <select id="nametag-size" class="sound-profile">
-            <option value="compact">小巧</option>
-            <option value="standard">标准</option>
-            <option value="large">大气</option>
-          </select>
-          <label class="sound-profile-label" for="nametag-font">字体</label>
-          <select id="nametag-font" class="sound-profile">
-            <option value="rounded">圆润</option>
-            <option value="pixel">像素</option>
-            <option value="serif">衬线</option>
-            <option value="hand">手写</option>
-          </select>
-          <label class="menu-toggle-row"><span>挂小铃铛</span><input type="checkbox" id="nametag-bell" /></label>
-          <label class="menu-toggle-row"><span>显示爪印</span><input type="checkbox" id="nametag-paw" /></label>
+          <div class="nametag-grid">
+            <label class="nametag-field"><span>名字</span><input type="text" id="nametag-name" class="nametag-name-input" maxlength="16" placeholder="Kuro" /></label>
+            <label class="nametag-field"><span>材质</span>
+              <select id="nametag-material" class="sound-profile">
+                <option value="silver">银 · 冷银拉丝</option>
+                <option value="gold">金 · 暖金</option>
+                <option value="rose">玫瑰金</option>
+                <option value="cobalt">钴蓝</option>
+                <option value="obsidian">黑曜石</option>
+                <option value="cream">奶油白</option>
+                <option value="crimson">绯红</option>
+              </select>
+            </label>
+            <label class="nametag-field"><span>挂绳</span>
+              <select id="nametag-strap" class="sound-profile">
+                <option value="red">红绳</option>
+                <option value="blue">蓝绳</option>
+                <option value="caramel">焦糖</option>
+                <option value="pink">粉绳</option>
+                <option value="green">绿绳</option>
+                <option value="black">黑绳</option>
+                <option value="steelchain">钢珠链</option>
+                <option value="chain">金属链</option>
+              </select>
+            </label>
+            <label class="nametag-field"><span>尺寸</span>
+              <select id="nametag-size" class="sound-profile">
+                <option value="compact">小巧</option>
+                <option value="standard">标准</option>
+                <option value="large">大气</option>
+              </select>
+            </label>
+            <label class="nametag-field"><span>字体</span>
+              <select id="nametag-font" class="sound-profile">
+                <option value="rounded">圆润</option>
+                <option value="pixel">像素</option>
+                <option value="serif">衬线</option>
+                <option value="hand">手写</option>
+              </select>
+            </label>
+          </div>
+          <div class="nametag-toggles">
+            <label class="menu-toggle-row"><span>挂小铃铛</span><input type="checkbox" id="nametag-bell" /></label>
+            <label class="menu-toggle-row"><span>显示爪印</span><input type="checkbox" id="nametag-paw" /></label>
+          </div>
         </div>
       </div>
       <p id="render-mode-status" class="menu-hint model-error" role="status" hidden></p>
@@ -315,22 +322,12 @@
           <button class="kb-pill" data-mouseorient="cat">鼠标·面向猫咪</button>
           <button class="kb-pill" data-mouseorient="viewer">鼠标·面向观众</button>
         </div>
-      </div>
-      <div class="menu-scale-row">
         <div class="scale-header">
           <span class="menu-scale-label">键盘尺寸</span>
           <button class="scale-value-btn" id="kb-scale-value" type="button" title="点击复位默认">85%</button>
         </div>
         <div class="scale-slider-wrap">
-          <input
-            type="range"
-            id="kb-scale-slider"
-            class="scale-slider"
-            min="70"
-            max="100"
-            step="1"
-            value="85"
-          />
+          <input type="range" id="kb-scale-slider" class="scale-slider" min="70" max="100" step="1" value="85" />
           <div class="scale-ticks">
             <span>70%</span>
             <span class="scale-tick-mid">默认</span>

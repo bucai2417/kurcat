@@ -4046,7 +4046,9 @@ export class KuroCatEngine3D {
     this.blushMat.opacity += ((petActive || bliss ? 0.46 : 0) - this.blushMat.opacity) * approach(8, dt);
     if (this.blushMat.opacity < 0.004 && !petActive && !bliss) this.blushMat.opacity = 0;
     const showBlush = this.blushMat.opacity > 0.004;
-    catAudio.setPurrIntensity(petActive ? 0.85 : 0);
+    // Purring is a cat-only sound; the Naiwa frog (built-in or imported rig) must not purr.
+    const isNaiwaSkin = this.currentSkin?.id === 'builtin-naiwa' || !!this.glbActor?.liveRig;
+    catAudio.setPurrIntensity(petActive && !isNaiwaSkin ? 0.85 : 0);
 
     // Churu treat: pink tongue darts out toward the nozzle while licking.
     if (this.lickTongueMesh) {
