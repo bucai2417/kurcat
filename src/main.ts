@@ -113,7 +113,7 @@ interface AppSettings {
   renderMode: '2d' | '3d';
   collarColor: string;
   headphoneMode: 'auto' | 'on' | 'off';
-  gamepadMode: 'auto' | 'off' | 'on';
+  gamepadMode: 'auto' | 'off' | 'on' | 'preview';
   tailKeyMode: TailKeyMode;
   tailKeyIds: string[];
   obsEnabled: boolean;
@@ -264,15 +264,20 @@ function normalizeKbLayout(v: string): KeyboardLayoutId {
 function shouldWearHeadphonesNow(): boolean {
   if (settings.headphoneMode === 'on') return true;
   if (settings.headphoneMode === 'off') return false;
-  return gameActive || gamepadActive;
+  return gameActive || gamepadActive || settings.gamepadMode === 'preview';
 }
 
-/** Whether gamepad input should drive the pet: off = never, on = always, auto = only when a pad is connected. */
+/** Whether gamepad input should drive the pet: off = never, on = always, preview = simulated, auto = only when a pad is connected. */
 function shouldUseGamepadNow(): boolean {
-  const gm = settings.gamepadMode === 'off' || settings.gamepadMode === 'on' ? settings.gamepadMode : 'auto';
-  if (gm === 'on') return true;
+  const gm = settings.gamepadMode === 'off' || settings.gamepadMode === 'on' || settings.gamepadMode === 'preview' ? settings.gamepadMode : 'auto';
+  if (gm === 'on' || gm === 'preview') return true;
   if (gm === 'off') return false;
   return gamepadActive;
+}
+
+/** Preview mode pretends a pad is connected so the pet's gamepad state can be inspected. */
+function gamepadPreviewActive(): boolean {
+  return settings.gamepadMode === 'preview';
 }
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -380,7 +385,7 @@ function syncEngine3DState(): void {
   engine3d.setCollar(collar);
   engine3d.setHeadphones(shouldWearHeadphonesNow());
   if (settings.catNameTag) engine3d.setNameTag(settings.catNameTag);
-  engine3d.setGameActive(gameActive);
+  engine3d.setGameActive(gameActive || gamepadPreviewActive());
   engine3d.setKeyboardConfig(kbLayout, kbOrient);
   engine3d.setMouseOrientation(settings.mouseOrientation);
   engine3d.setLogicalSize(engine.getLogicalSize());
@@ -921,7 +926,8 @@ function gpMouseMove(nx: number, ny: number): void {
 }
 
 function handleGamepadState(st: GamepadState): void {
-  const nowActive = Boolean(st.active);
+  // In preview mode the pad is treated as connected even with no real controller.
+  const nowActive = Boolean(st.active) || gamepadPreviewActive();
   // Respect the gamepad mode: when disabled, release any held virtual keys so none get stuck.
   if (!shouldUseGamepadNow()) {
     if (gpPrevButtons !== 0) {
@@ -2450,17 +2456,19 @@ async function bootstrap(): Promise<void> {
     }
 
     const gamepadAttr = target.dataset.gamepadmode;
-    if (gamepadAttr === 'auto' || gamepadAttr === 'on' || gamepadAttr === 'off') {
+    if (gamepadAttr === 'auto' || gamepadAttr === 'on' || gamepadAttr === 'off' || gamepadAttr === 'preview') {
       settings.gamepadMode = gamepadAttr;
       void applySettingsPatch({ gamepadMode: gamepadAttr });
       // Re-evaluate headphones and release any held gamepad keys immediately on mode change.
       engine3d?.setHeadphones(shouldWearHeadphonesNow());
+      engine3d?.setGameActive(gameActive || gamepadPreviewActive());
       handleGamepadState({ active: gamepadActive, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 });
       syncMenuUI();
       showUpdateToast(
         gamepadAttr === 'off' ? '🎮 手柄已关闭（不响应手柄输入）'
           : gamepadAttr === 'on' ? '🎮 手柄常开（始终响应手柄）'
-            : '🎮 手柄自动（插入手柄才响应）',
+            : gamepadAttr === 'preview' ? '🎮 手柄预览（模拟已接入，方便查看模型）'
+              : '🎮 手柄自动（插入手柄才响应）',
         { autoHideMs: 2200 },
       );
       return;

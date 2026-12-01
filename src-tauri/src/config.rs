@@ -542,6 +542,7 @@ pub fn normalize_gamepad_mode(raw: &str) -> String {
     match raw.trim() {
         "off" => "off".to_string(),
         "on" => "on".to_string(),
+        "preview" => "preview".to_string(),
         _ => "auto".to_string(),
     }
 }

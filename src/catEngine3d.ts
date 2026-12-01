@@ -855,6 +855,11 @@ export class KuroCatEngine3D {
     c2: THREE.Vector3;
     hand: THREE.Vector3;
   }> = [];
+  // Rear legs are separate meshes (not part of the arm rig) so the scruff pose can lengthen them.
+  private readonly hindPaws: THREE.Mesh[] = [];
+  private fierceMouth: THREE.Group | null = null;
+  private regularMouth: THREE.Mesh | null = null;
+  private fierceMouthBaseY = 0;
   private readonly tailLimb: SimpleLimb3D;
   private readonly tailCurve: THREE.CatmullRomCurve3;
   // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
@@ -1075,6 +1080,10 @@ export class KuroCatEngine3D {
   private dizzyAmt = 0;
   private dizzyUntil = -100;
   private dizzyGroup: THREE.Group | null = null;
+  // Fierce/flailing scruff state
+  private scruffFlail = 0;      // 0..1 random limb flailing (angry), fades when fainted
+  private scruffFierce = 0;     // 0..1 teeth-baring angry face intensity
+  private readonly sScruffFlail = new Spring1D(0, 6.5, 0.5);
   private readonly sleepReaction = new SleepReaction();
   private groundTail = { amount: 0, lift: 0, impact: false, settled: false };
   private soothedUntil = -100;
@@ -1204,7 +1213,10 @@ export class KuroCatEngine3D {
       hp.scale.set(0.185, 0.11, 0.165);
       hp.position.set(s * 0.56, 0.065, 0.34);
       hp.rotation.y = s * 0.24;
+      hp.userData.rest = { x: hp.position.x, y: hp.position.y, z: hp.position.z,
+        sx: hp.scale.x, sy: hp.scale.y, sz: hp.scale.z, ry: hp.rotation.y, side: s };
       this.catRoot.add(hp);
+      this.hindPaws.push(hp);
     }
 
     // 3) Optional 3D Collar + Swinging Gold Bell (off by default to stay 100% pure original KuroCat!)
@@ -1402,6 +1414,37 @@ export class KuroCatEngine3D {
         () => 0.0050,
       );
       this.faceGroup.add(noseMesh, mouth.mesh);
+      this.regularMouth = mouth.mesh;
+      // Fierce bared-teeth mouth (shown only while angry/scruffed). Open dark maw + white fangs.
+      const fierce = new THREE.Group();
+      const mawMat = new THREE.MeshBasicMaterial({ color: '#3a1c22', depthTest: true, polygonOffset: true,
+        polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const toothMat = new THREE.MeshBasicMaterial({ color: '#fffaf0', depthTest: true, polygonOffset: true,
+        polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const mawGeo = new THREE.CircleGeometry(0.052, 20);
+      mawGeo.scale(1.15, 0.72, 1);
+      const maw = new THREE.Mesh(mawGeo, mawMat);
+      maw.renderOrder = 13;
+      fierce.add(maw);
+      const fang = (fx: number, fy: number, fh: number, up: boolean) => {
+        const g = new THREE.ConeGeometry(0.014, fh, 4);
+        const m = new THREE.Mesh(g, toothMat);
+        m.position.set(fx, fy, 0.004);
+        m.rotation.z = up ? Math.PI : 0;
+        m.renderOrder = 14;
+        fierce.add(m);
+      };
+      fang(-0.032, 0.018, 0.040, false);
+      fang(0.032, 0.018, 0.040, false);
+      fang(-0.012, -0.020, 0.030, true);
+      fang(0.012, -0.020, 0.030, true);
+      this.fierceMouthBaseY = NY - 0.050;
+      fierce.position.set(0, this.fierceMouthBaseY, this.surfaceZ(0, this.fierceMouthBaseY) + 0.026);
+      fierce.visible = false;
+      this.fierceMouth = fierce;
+      // Attach to headMount (not faceGroup) so the bared teeth also show on the black cat,
+      // whose faceGroup (nose/ω mouth) is hidden.
+      this.headMount.add(fierce);
       // Pink lick tongue for the treat system (hidden until licking).
       const tongueMat = new THREE.MeshBasicMaterial({ color: '#ff8fab', transparent: true, opacity: 0.95 });
       const tongueGeo = new THREE.CircleGeometry(0.030, 16);
@@ -3139,7 +3182,7 @@ export class KuroCatEngine3D {
     const ry = checkAxis(velY, this.scruffShakeYDir, this.scruffShakeYOpp, this.scruffShakeYTimes);
     this.scruffShakeYDir = ry.dir; this.scruffShakeYOpp = ry.opp; this.scruffShakeYTimes = ry.times;
     // Every real back-and-forth makes the cat angrier; enough shakes make it faint.
-    if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.05 * chokeMult);
+    if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.11 * chokeMult);
     if (rx.triggered || ry.triggered) this.triggerDizzyDemo(3.8);
   }
 
@@ -3906,6 +3949,36 @@ export class KuroCatEngine3D {
     shadowMat.opacity = 0.78 * (1 - 0.55 * s);
   }
 
+  /** Rear legs: lengthen and dangle while scruffed (angry flail / fainted passive sway); rest otherwise. */
+  private updateHindLegs(t: number): void {
+    const s = clamp(this.scruffAmt, 0, 1);
+    const rolling = this.rollPose.tuck > 0;
+    const flail = this.scruffFlail;
+    const sway = 0.03 + 0.05 * this.dizzyAmt;
+    for (const hp of this.hindPaws) {
+      const rest = hp.userData.rest as { x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; side: number };
+      if (s <= 0.01 || rolling) {
+        hp.position.set(rest.x, rest.y, rest.z);
+        hp.scale.set(rest.sx, rest.sy, rest.sz);
+        hp.rotation.set(0, rest.ry, 0);
+        continue;
+      }
+      const side = rest.side;
+      const phase = t * 6.8 + side * 2.2;
+      // Lengthen the paw into a dangling leg, and drop it below the hip.
+      const sy = mix(rest.sy, rest.sy + 0.20, s);
+      const dropY = (sy - rest.sy) * 0.5 + 0.10 * s;
+      const flailX = Math.sin(phase) * 0.05 * flail;
+      const flailZ = Math.cos(phase * 1.25 + 0.6) * 0.06 * flail;
+      const swayX = Math.sin(t * 1.8 + side * 0.7) * sway;
+      const flailRot = Math.sin(phase * 1.1) * 0.35 * flail;
+      const swayRot = Math.sin(t * 1.8 + side * 0.7) * sway * 3.0;
+      hp.position.set(rest.x + flailX + swayX * side, rest.y - dropY, rest.z + 0.06 * s + flailZ);
+      hp.scale.set(mix(rest.sx, rest.sx * 1.02, s), sy, mix(rest.sz, rest.sz * 1.05, s));
+      hp.rotation.set(flailRot * 0.5, rest.ry, side * (0.12 * s) + flailRot + swayRot);
+    }
+  }
+
   private update(dt: number): void {
     this.elapsed += dt;
     const t = this.elapsed;
@@ -4001,6 +4074,17 @@ export class KuroCatEngine3D {
       this.annoy = Math.max(0, this.annoy - 0.35 * dt);
     }
     if (this.sleepReaction.active(t)) { this.isCross = true; this.annoy = 0.88; }
+    // While being scruffed, sustained shaking builds anger that survives the typing-mood cooldown,
+    // so the cat actually gets visibly cross (teeth + flailing) before fainting.
+    if (this.isDragging && !this.privacyMode) {
+      const shookRecently = t - this.scruffShakeLastAt < 0.4;
+      if (shookRecently) this.annoy = Math.min(1, this.annoy + 0.9 * dt);
+      if (!this.isCross && this.annoy >= 0.5) {
+        this.isCross = true;
+        this.crossSince = t;
+        this.crossHuffDir = this.scruffDragVelX >= 0 ? -1 : 1;
+      }
+    }
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
     // Anger may linger; strikes require a fresh keystroke and have a finite release.
@@ -4082,7 +4166,8 @@ export class KuroCatEngine3D {
     }
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
-    const mousing = !rolling && this.isMousing();
+    // While scruffed the paws hang loose instead of reaching for the mouse/keyboard.
+    const mousing = !rolling && this.scruffAmt < 0.12 && this.isMousing();
     const typingActive = t - this.lastKey < 0.65 || this.paws.L.down || this.paws.R.down;
     const striking =
       this.paws.L.down && (!this.paws.R.down || this.paws.L.t0 >= this.paws.R.t0)
@@ -4241,6 +4326,13 @@ export class KuroCatEngine3D {
     const wantDizzy = t < this.dizzyUntil;
     this.dizzyAmt = clamp(this.dizzyAmt + (wantDizzy ? dt / 0.9 : -dt / 1.2), 0, 1);
     this.updateDizzyStars(t);
+    // Angry flailing + teeth only while actively scruffed; once fainted the limbs stop fighting
+    // and just sway passively with the drag (flail -> 0), teeth relax too.
+    const scruffActive = this.scruffAmt > 0.05 && !this.privacyMode && this.rollPose.tuck === 0;
+    const fainted = this.dizzyAmt > 0.45;
+    const wantFlail = scruffActive && (this.isCross || this.annoy > 0.5) && !fainted;
+    this.scruffFlail = clamp(this.sScruffFlail.step(wantFlail ? 1 : 0, dt), 0, 1);
+    this.scruffFierce += ((wantFlail ? 1 : 0) - this.scruffFierce) * approach(10, dt);
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -4357,6 +4449,19 @@ export class KuroCatEngine3D {
         this.lickTongueMesh.scale.setScalar(0.55 + 0.45 * dart);
       } else {
         this.lickTongueMesh.visible = false;
+      }
+    }
+
+    // Fierce scruffed face: swap the calm "ω" for a bared-teeth maw while angry & flailing.
+    if (this.fierceMouth) {
+      const fierce = this.scruffFierce;
+      const show = fierce > 0.05;
+      this.fierceMouth.visible = show;
+      if (this.regularMouth) this.regularMouth.visible = !show;
+      if (show) {
+        const open = 0.7 + 0.3 * Math.sin(t * 16) * fierce;
+        this.fierceMouth.scale.setScalar(0.85 + 0.20 * fierce);
+        this.fierceMouth.position.y = this.fierceMouthBaseY - 0.006 * open;
       }
     }
 
@@ -4487,12 +4592,19 @@ export class KuroCatEngine3D {
       this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
       if (this.glbActor?.supportsContacts) tuckHome.set(paw.side * .40, .28 - this.sleepAmt * .04, .63);
-      // Scruffed: paws dangle straight down from the lifted body, swinging gently.
+      // Scruffed: paws dangle straight down from the lifted body. While angry they flail
+      // randomly; once fainted they stop fighting and just sway passively with the drag.
       if (this.scruffAmt > 0.01 && !rolling) {
-        const pend = this.sScruffPend.x * 0.18;
-        const hangX = paw.side * 0.20 + pend;
-        const hangY = 0.30 + Math.sin(this.elapsed * 2.4 + paw.side) * 0.02;
-        this.tmpPawLocal.set(hangX, hangY, 0.62);
+        const pend = this.sScruffPend.x * 0.22;
+        const flail = this.scruffFlail;
+        const phase = t * 7.5 + paw.side * 1.9;
+        const flailX = Math.sin(phase) * 0.16 * flail;
+        const flailY = Math.cos(phase * 1.3 + 0.7) * 0.10 * flail;
+        const flailZ = Math.sin(phase * 0.9 + 2.1) * 0.12 * flail;
+        const sway = Math.sin(t * 1.9 + paw.side * 0.6) * (0.03 + 0.05 * this.dizzyAmt);
+        const hangX = paw.side * 0.20 + pend + flailX;
+        const hangY = 0.30 + sway + flailY;
+        this.tmpPawLocal.set(hangX, hangY, 0.62 + flailZ);
         const hang = this.attachLocal(this.tmpPawLocal, this.tmpV2);
         tuckHome.lerp(hang, Math.min(1, this.scruffAmt));
       }
@@ -4612,10 +4724,13 @@ export class KuroCatEngine3D {
       arm.hand.copy(pawTrack.pos);
 
       const tuck = pawTrack.tuckWeight;
+      const scruffHang = clamp(this.scruffAmt, 0, 1);
       const finishingTap = Boolean(pawTrack.keyId && t - pawTrack.t0 < pawTrack.dur);
       const onMouse = arm.s < 0 && mousing && !(propReaching && propArmSide < 0) && !pawTrack.down && !finishingTap;
       const reach = arm.shoulder.distanceTo(arm.hand);
-      const lift = mix(0.24, 0.06, clamp((reach - 0.85) / 0.85, 0, 1)) * (1 - tuck * 0.65);
+      let lift = mix(0.24, 0.06, clamp((reach - 0.85) / 0.85, 0, 1)) * (1 - tuck * 0.65);
+      // Scruffed: the arm goes slack and hangs straight down instead of lifting forward.
+      if (scruffHang > 0.01) lift = mix(lift, -0.18, scruffHang);
 
       this.tmpArmOff.set(
         arm.s * (onMouse ? 0.09 : 0.14 * (1 - tuck * 0.85)),
@@ -4669,6 +4784,7 @@ export class KuroCatEngine3D {
       stomp: rolling ? 0 : this.groundTail.amount, stompLift: this.groundTail.lift });
     this.applyGroundRoll();
     this.applyScruffPose();
+    this.updateHindLegs(t);
     this.glbActor?.roll(this.rollPose);
     if (this.glbActor?.supportsContacts) this.glbActor.finishFrame(dt);
 
