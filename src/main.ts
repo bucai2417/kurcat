@@ -299,9 +299,9 @@ function effectiveMode(): '2d' | '3d' { return modelMode(catList.find(c => c.id 
 const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
 function updateAgentBubbleAnchor(): void {
   if (!agentBubbleEl) return;
-  const size = engine.getLogicalSize();
-  const stageH = size.h > 0 ? size.h : window.innerHeight;
-  // Anchor the lowest bubble just above the pet's head; clamp so it never floats off-screen.
+  // Anchor above the pet's head using the real viewport height (not the fixed 2D logical
+  // design size) so the bubble tracks the window and stays above the cat in both 2D and 3D.
+  const stageH = window.innerHeight > 0 ? window.innerHeight : 480;
   const bottom = Math.max(60, Math.round(stageH * 0.62));
   agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${bottom}px`);
 }
@@ -380,6 +380,7 @@ function syncEngine3DState(): void {
   syncPointerAvoidance();
   engine3d.setPrivacyMode(privacyActive);
   engine3d.resize();
+  updateAgentBubbleAnchor();
 }
 
 /** Swaps which engine is rendering. The 2D path is left exactly as it was. */
@@ -1705,7 +1706,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', () => closeContextMenu());
   // The window grows/shrinks when the menu opens or the user changes scale, so the
   // menu must re-anchor against the pet's new screen box rather than its old one.
-  window.addEventListener('resize', () => { repositionMenu(); pushHitRegions(); });
+  window.addEventListener('resize', () => { repositionMenu(); pushHitRegions(); updateAgentBubbleAnchor(); });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeContextMenu();
   });

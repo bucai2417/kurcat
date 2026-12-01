@@ -1787,6 +1787,10 @@ export class KuroCatEngine3D {
     if (this.currentSkin && this.currentSkin.id !== skin.id) {
       this.resetWakeReaction();
       this.releaseInputs(); this.idleAct = null;
+      // A cat swap must not leave a lingering pet state driving the purr loop.
+      this.petting = false;
+      this.petUntil = -100;
+      catAudio.setPurrIntensity(0);
     }
     this.currentSkin = skin;
     this.loadGlb(skin);
@@ -1954,6 +1958,9 @@ export class KuroCatEngine3D {
       }
     }
     this.setCatSkin(nextSkin);
+    // Non-cast swaps (e.g. milk cat / Naiwa) have no handover art, but still give a small
+    // landing pop so the switch is visibly acknowledged.
+    if (prevSkin && prevSkin.id !== nextSkin.id) this.sSquash.kick(1.6);
   }
 
   public cancelHandover(): void {

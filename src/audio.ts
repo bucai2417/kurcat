@@ -42,6 +42,9 @@ export class CatAudio {
       }
     } else if (this.masterGain && this.ctx && !this.outputConnected) {
       this.masterGain.connect(this.ctx.destination);
+      // Restore the synth-purr level that the mute ramp zeroed, so re-enabling is not silent.
+      this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.currentIntensity * 0.26, this.ctx.currentTime);
     }
     this.outputConnected = enabled && this.graphReady;
   }
