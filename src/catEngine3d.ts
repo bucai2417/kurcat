@@ -2360,6 +2360,9 @@ export class KuroCatEngine3D {
       this.wakeRendering();
       return;
     }
+    // Leaving treat for another prop/kind: stop feeding and hide the Churu tube.
+    if (this.treatBuilt && !this.treatActive) this.treatGroup.visible = false;
+    if (this.treatActive) this.stopTreatMode();
     if (!this.propEnabled) {
       this.clearProp();
       return;
@@ -3044,19 +3047,17 @@ export class KuroCatEngine3D {
   /** Raycasts the pet to decide whether a grab landed on the nape (拎脖) or throat (掐脖). */
   public hitTestScruff(clientX: number, clientY: number): 'nape' | 'choke' | 'none' {
     if (this.currentSkin?.modelProfile?.glb) return 'none'; // GLB rigs (Naiwa) have no scruff pose
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return 'none';
-    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = 1 - ((clientY - rect.top) / rect.height) * 2;
-    this.cursorNdc.set(nx, ny);
-    this.raycaster.setFromCamera(this.cursorNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.petMeshes, false);
-    if (hits.length === 0) return 'none';
-    const wy = hits[0].point.y;
-    if (wy < 1.05) return 'none';
-    // Higher on the head = nape grip; the throat band just under the chin = choke grip.
-    if (wy >= 1.15) return Math.random() < 0.5 ? 'choke' : 'nape';
-    return 'choke';
+    // Use the pet's on-screen box (robust regardless of which mesh the ray would hit). The whole
+    // pet is "grabbable"; upper half = nape lift, the lower neck band = throat choke.
+    const r = this.viewport;
+    if (r.width < 2 || r.height < 2) return 'none';
+    const rx = (clientX - r.left) / r.width;
+    const ry = (clientY - r.top) / r.height;
+    if (rx < 0.12 || rx > 0.88 || ry < 0.02 || ry > 0.98) return 'none';
+    // Top ~40% of the pet box = head/nape; the 40–60% band = throat.
+    if (ry < 0.40) return Math.random() < 0.5 ? 'choke' : 'nape';
+    if (ry < 0.60) return 'choke';
+    return 'nape';
   }
 
   public setScruffGrip(kind: 'nape' | 'choke'): void {

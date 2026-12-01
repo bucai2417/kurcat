@@ -878,7 +878,7 @@ html.win7-ulw-mode .update-toast {
    Anchored above the pet head via --agent-bubble-bottom (set from JS by stage height). */
 .agent-bubble-stack {
   position: fixed;
-  bottom: var(--agent-bubble-bottom, 140px);
+  top: var(--agent-bubble-top, 8px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;

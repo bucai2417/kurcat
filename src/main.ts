@@ -315,11 +315,11 @@ function effectiveMode(): '2d' | '3d' { return modelMode(catList.find(c => c.id 
 const agentBubbleEl = document.getElementById('agent-bubble') as HTMLDivElement | null;
 function updateAgentBubbleAnchor(): void {
   if (!agentBubbleEl) return;
-  // Anchor above the pet's head using the real viewport height (not the fixed 2D logical
-  // design size) so the bubble tracks the window and stays above the cat in both 2D and 3D.
+  // Anchor just above the pet's head. The pet head sits near the top of the window in both
+  // engines, so pin the stack near the window top with a small margin (robust across sizes).
   const stageH = window.innerHeight > 0 ? window.innerHeight : 480;
-  const bottom = Math.max(60, Math.round(stageH * 0.62));
-  agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${bottom}px`);
+  const top = Math.max(6, Math.round(stageH * 0.06));
+  agentBubbleEl.style.setProperty('--agent-bubble-top', `${top}px`);
 }
 const agentCompanion = new AgentCompanionController({
   bubbleEl: agentBubbleEl,
@@ -1668,10 +1668,15 @@ async function bootstrap(): Promise<void> {
         else if (result === 'sipped') showUpdateToast('🐾 猫猫准备尝一口', { autoHideMs: 1800 });
       };
       source.setPointerCapture(e.pointerId);
-      // Detect a scruff grab (nape / throat) on the 3D pet for the lift-and-dangle drag pose.
-      scruffDragActive = false;
+      // Detect a scruff grab (nape / throat) on the 3D pet and start the lift pose immediately —
+      // DOM pointermove is unreliable while the native window is dragged, so we can't wait for it.
       scruffGrab = active3d && engine3d ? engine3d.hitTestScruff(e.clientX, e.clientY) : 'none';
       scruffLastScreen = { x: e.screenX, y: e.screenY, t: performance.now() };
+      scruffDragActive = scruffGrab !== 'none' && active3d && !!engine3d;
+      if (scruffDragActive && engine3d) {
+        engine3d.setDragging(true);
+        engine3d.setScruffGrip(scruffGrab as 'nape' | 'choke');
+      }
       // Keep the whole window interactive until release, even when leaving the cat silhouette.
       pressReady = invoke<number>('set_dragging', { dragging: true }).catch(() => {
         if (gesture.owns(id)) finishPress();
@@ -2218,6 +2223,16 @@ async function bootstrap(): Promise<void> {
           eng.onKeyUp(p.vk);
           break;
         case 'mouseMove':
+          // Drive scruff drag velocity from the global hook's real screen coords — DOM pointermove
+          // is unreliable while the native window itself is being dragged.
+          if (scruffDragActive && active3d && engine3d) {
+            const now = performance.now();
+            const dtSec = Math.max(0.008, (now - scruffLastScreen.t) / 1000);
+            const vx = (p.x - scruffLastScreen.x) / dtSec / 1000;
+            const vy = (p.y - scruffLastScreen.y) / dtSec / 1000;
+            scruffLastScreen = { x: p.x, y: p.y, t: now };
+            engine3d.updateDragVelocity(vx, vy);
+          }
           eng.onGlobalMouseMove(p.nx, p.ny);
           break;
         case 'mouseDown':
@@ -2441,6 +2456,13 @@ async function bootstrap(): Promise<void> {
       // Re-evaluate headphones and release any held gamepad keys immediately on mode change.
       engine3d?.setHeadphones(shouldWearHeadphonesNow());
       handleGamepadState({ active: gamepadActive, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 });
+      syncMenuUI();
+      showUpdateToast(
+        gamepadAttr === 'off' ? '🎮 手柄已关闭（不响应手柄输入）'
+          : gamepadAttr === 'on' ? '🎮 手柄常开（始终响应手柄）'
+            : '🎮 手柄自动（插入手柄才响应）',
+        { autoHideMs: 2200 },
+      );
       return;
     }
 
