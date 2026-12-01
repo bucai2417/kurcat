@@ -10,6 +10,8 @@ import {
 import type { KeyboardOrientation } from './catEngine';
 import { resolveMouseFacing, type MouseOrientation } from './deskMetrics';
 import { DEFAULT_LIGHT_PALETTE, type KeyboardLightConfig } from './keyboardLight';
+import { Gamepad3D } from './gamepad3d';
+import type { GamepadInputState } from './gamepadTypes';
 
 /** HSL (h in degrees) to a THREE.Color, for the rainbow/aurora effects. */
 function hslToColor(h: number, s: number, l: number, out: THREE.Color): THREE.Color {
@@ -536,6 +538,8 @@ export class KeyboardAndMouse3D {
   public readonly boardGroup = new THREE.Group();
   public readonly mouseGroup = new THREE.Group();
   public readonly deskGroup = new THREE.Group();
+  /** Sculpted Pro Controller the cat holds while gamepad mode is active. */
+  public readonly gamepad = new Gamepad3D();
 
   private readonly capSideGeo: THREE.CylinderGeometry;
   private deskSkin: DeskSkinConfig = BUILTIN_DESK_SKINS[0];
@@ -814,6 +818,9 @@ export class KeyboardAndMouse3D {
     this.mouseShape.userData.leftBtn = leftBtn;
     this.mouseShape.userData.rightBtn = rightBtn;
     this.deskGroup.add(this.mouseGroup);
+
+    // Pro Controller sits flat on the desk, replacing keyboard+mouse when gamepad mode is on.
+    this.deskGroup.add(this.gamepad.group);
 
     scene.add(this.deskGroup);
     this.rebuildBoard('65', 'cat');
@@ -1311,6 +1318,44 @@ export class KeyboardAndMouse3D {
     return k.x >= this.boardWidth * 0.22;
   }
 
+  // ---- Pro Controller (gamepad mode) ----
+  /** Swap keyboard+mouse for the Pro Controller (and back). */
+  public setGamepadActive(active: boolean): void {
+    const next = Boolean(active);
+    if (this.gamepad.isActive() === next) return;
+    this.gamepad.setActive(next);
+    this.syncDeskVisibility();
+  }
+
+  public isGamepadActive(): boolean {
+    return this.gamepad.isActive();
+  }
+
+  public setGamepadHome(x: number, z: number): void {
+    this.gamepad.setHome(x, z);
+  }
+
+  public setGamepadState(state: GamepadInputState): void {
+    this.gamepad.setState(state);
+  }
+
+  /** Paw + tail grip targets in world space while the controller is active. */
+  public gamepadLimbTargets(leftOut: THREE.Vector3, rightOut: THREE.Vector3, tailOut: THREE.Vector3) {
+    return this.gamepad.limbTargets(leftOut, rightOut, tailOut);
+  }
+
+  /** Smoothed horizontal stick deflection for body lean. */
+  public gamepadStickX(): number {
+    return this.gamepad.stickX();
+  }
+
+  private syncDeskVisibility(): void {
+    const gp = this.gamepad.isActive();
+    this.boardGroup.visible = !gp;
+    this.mouseGroup.visible = !gp;
+    this.gamepad.group.visible = gp;
+  }
+
   public setMouseNormalized(nx: number, ny: number): void {
     this.mouseTarget.set((nx - 0.5) * 0.22, 0, (ny - 0.5) * 0.14);
   }
@@ -1409,5 +1454,7 @@ export class KeyboardAndMouse3D {
 
     const anyPress = Math.max(this.leftPress, this.rightPress);
     this.mouseShape.scale.set(this.mouseSkinScale.x * (1 + .03 * anyPress), this.mouseSkinScale.y * (1 - .10 * anyPress), this.mouseSkinScale.z);
+
+    this.gamepad.update(dt);
   }
 }

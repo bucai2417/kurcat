@@ -955,7 +955,14 @@ export class KuroCatEngine3D {
   private directRafPrevMs = 0;
   private vsyncMs = 16.67;
   private vsyncSamples = 0;
+  // rAF frame-skip accumulator for full-rate (busy) animation — vsync-aligned, no setTimeout jitter.
+  private paceFull = false;
+  private nextRenderAt = 0;
   private gameActive = false;
+  private lastGamepadInput = -100;
+  private readonly tmpGpL = new THREE.Vector3();
+  private readonly tmpGpR = new THREE.Vector3();
+  private readonly tmpGpTail = new THREE.Vector3();
   private lastCamKey = '';
   private elapsed = 0;
   private lastInput = 0;
@@ -1956,9 +1963,32 @@ export class KuroCatEngine3D {
     this.gameActive = Boolean(active);
   }
 
+  /** Gamepad mode: swap the keyboard+mouse for the Pro Controller and feed its stick/button state. */
+  public setGamepadActive(active: boolean): void {
+    this.desk.setGamepadActive(active);
+    this.desk.setGamepadHome(this.homePos.x, this.homePos.z + 0.98);
+    this.wakeRendering();
+  }
+
+  public onGamepadState(state: { lx: number; ly: number; rx: number; ry: number; lt: number; rt: number; buttons: number; active?: boolean }): void {
+    if (!this.desk.isGamepadActive()) return;
+    this.desk.setGamepadState(state);
+    this.lastGamepadInput = this.elapsed;
+    this.wakeRendering();
+  }
+
   private readonly renderFrame = (nowMs: number): void => {
     const frameId = this.rafId;
     const workStart = performance.now();
+
+    // Full-rate pacing: skip whole frames until the target interval elapses. This keeps the
+    // animation vsync-aligned (rAF-driven) instead of timer-throttled, so it stays smooth on
+    // high-Hz panels while still capping at 60/30 FPS. dt accumulates so motion stays correct.
+    if (this.paceFull && this.nextRenderAt > 0 && nowMs + 0.5 < this.nextRenderAt) {
+      this.directRafPrevMs = nowMs;
+      this.rafId = requestAnimationFrame(this.renderFrame);
+      return;
+    }
 
     // Auto-detect native display VSync period during the first few direct rAF frames
     if (this.directRafPrevMs > 0 && this.vsyncSamples < 8) {
@@ -2039,23 +2069,26 @@ export class KuroCatEngine3D {
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
       headsetSettling ||
       Math.abs(this.sOrbitAz.v) > 0.05 ||
-      Math.abs(this.sOrbitEl.v) > 0.05;
+      Math.abs(this.sOrbitEl.v) > 0.05 ||
+      // Interactive states must run at full frame rate or they visibly stutter.
+      this.isDragging ||
+      this.scruffAmt > 0.01 ||
+      this.scruffUntil > this.elapsed ||
+      this.dizzyAmt > 0.01 ||
+      this.treatActive ||
+      this.treatPhase !== 'idle' ||
+      this.treatPopScale > 0.005 ||
+      this.sScruff.v !== 0 ||
+      Math.abs(this.sScruffSwing.v) > 0.02 ||
+      Math.abs(this.sScruffPend.v) > 0.02 ||
+      Math.abs(this.sScruffFlail.v) > 0.02 ||
+      Math.abs(this.sPitch.v) > 0.05 ||
+      Math.abs(this.sSquash.v) > 0.05;
 
     // Smart adaptive frame pacing:
-    // - Calibrate VSync over first 8 active frames
-    // - On 60Hz monitors in normal mode: native direct rAF (0 timer jitter)
-    // - On 120-240Hz monitors in normal mode: cap cleanly at 60 FPS (cuts 240Hz GPU/CPU by 4x!)
-    // - In Game Eco Mode (foreground PC game detected): cap at 30 FPS (cuts 240Hz GPU/CPU by 8x!)
-    // - Idle awake: ~18 FPS (55ms); Deep sleep: ~12 FPS (85ms)
-    if (busy && (this.vsyncSamples < 8 || (!this.gameActive && this.vsyncMs >= 13.5))) {
-      this.isIdlePacing = false;
-      this.directRafPrevMs = nowMs;
-      this.rafId = requestAnimationFrame(this.renderFrame);
-      return;
-    }
-
-    this.directRafPrevMs = 0;
-    const workMs = performance.now() - workStart;
+    // - Busy: run every frame on rAF (vsync-aligned, no timer jitter). On high-Hz panels we
+    //   skip intermediate frames with an accumulator so we cap at 60/30 FPS without stutter.
+    // - Idle awake: ~18 FPS (55ms); Deep sleep: ~12 FPS (85ms) via setTimeout to save power.
     const targetMs = busy
       ? this.gameActive
         ? 33.33
@@ -2063,6 +2096,21 @@ export class KuroCatEngine3D {
       : this.sleepAmt > 0.95
         ? 85
         : 55;
+
+    if (busy) {
+      this.paceFull = true;
+      this.isIdlePacing = false;
+      this.directRafPrevMs = nowMs;
+      // Schedule the next target render time; the top-of-frame guard skips intermediate frames.
+      this.nextRenderAt = nowMs + targetMs;
+      this.rafId = requestAnimationFrame(this.renderFrame);
+      return;
+    }
+
+    this.paceFull = false;
+    this.nextRenderAt = 0;
+    this.directRafPrevMs = 0;
+    const workMs = performance.now() - workStart;
     const sleepMs = Math.max(4, Math.round(targetMs - workMs - this.vsyncMs * 0.35));
 
     this.rafId = null;
@@ -4144,6 +4192,15 @@ export class KuroCatEngine3D {
     }
     this.updateGroundRollPose();
     const rolling = this.rollPose.tuck > 0;
+    // Gamepad grip: when the Pro Controller is on the desk, both paws + the tail hold it.
+    // Computed early so body lean + tail + paws can all read it this frame.
+    const gamepadHolding = this.desk.isGamepadActive() && !this.asleep && !this.privacyMode &&
+      this.scruffAmt < 0.12 && this.peekEdge === 'none' && !rolling;
+    let gpTailActive = false;
+    if (gamepadHolding) {
+      const res = this.desk.gamepadLimbTargets(this.tmpGpL, this.tmpGpR, this.tmpGpTail);
+      gpTailActive = res.tailActive;
+    }
     const act = this.idleAct;
     const actU = act ? clamp((t - act.t0) / act.dur, 0, 1) : 0;
     const actEnv = act ? smoothstep(0, 0.25, actU) * (1 - smoothstep(0.7, 1, actU)) : 0;
@@ -4177,7 +4234,10 @@ export class KuroCatEngine3D {
           : null;
 
     let targetShift = 0;
-    if (mousing) targetShift = -0.24;
+    if (gamepadHolding) {
+      const stick = this.desk.gamepadStickX();
+      targetShift = clamp(stick * 0.15, -0.18, 0.18);
+    } else if (mousing) targetShift = -0.24;
     else if (striking && striking.keyId) {
       const kt = this.desk.keyTopWorld(striking.keyId, this.tmpV1);
       targetShift = clamp((kt.x - 0.14) * 0.15, -0.22, 0.22);
@@ -4509,6 +4569,7 @@ export class KuroCatEngine3D {
     this.tailPhase += dt * swayRate;
     const tailSway = (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious) + (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
 
+    // Gamepad grip targets (gpTailActive / tmpGpL / tmpGpR / tmpGpTail) were computed up top.
     const attached = this.tmpTailAttached;
     const loose = this.tmpTailLoose;
     const tmpTail = this.tmpTailScratch;
@@ -4526,6 +4587,11 @@ export class KuroCatEngine3D {
       if (rolling) {
         tmpTail.set(0.56 + 0.08 * Math.sin(w * Math.PI), 0.24 + w * 0.65, -0.14 - 0.25 * Math.sin(w * Math.PI));
         pt.lerp(tmpTail, this.rollPose.tuck);
+      }
+      if (gpTailActive && w > 0.55) {
+        // Tail whips onto the 3rd control: lerp the distal half toward the grip target.
+        const tw = smoothstep(0.55, 1, w);
+        pt.lerp(this.tmpGpTail, tw * 0.92);
       }
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.homePos);
@@ -4586,7 +4652,8 @@ export class KuroCatEngine3D {
         ((act.kind === 'groom' || act.kind === 'wave' || act.kind === 'pawCheck') && act.side === paw.side)));
       const activeForAftertaste = propReaction.amount > 0.01 &&
         (propReaction.paw === 'pump' || (propReaction.paw === 'cheek' && paw.side === propArmSide));
-      const wantTuck = !activeForMouse && !activeForKey && !activeForProp && !activeForGesture && !activeForAftertaste ? 1 : 0;
+      const activeForGamepad = gamepadHolding && !activeForProp && !activeForGesture;
+      const wantTuck = !activeForMouse && !activeForKey && !activeForProp && !activeForGesture && !activeForAftertaste && !activeForGamepad ? 1 : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
@@ -4617,6 +4684,14 @@ export class KuroCatEngine3D {
         paw.pos.copy(paw.spring.step(this.tmpV2, dt));
         // A pending input starts from the recovered hand position, never its old desk target.
         paw.from.copy(paw.pos);
+        paw.last.copy(paw.pos);
+        return;
+      }
+      if (activeForGamepad) {
+        // paw.side: -1 = screen-left (cat's RIGHT hand) → ABXY side (tmpGpL);
+        //           +1 = screen-right (cat's LEFT hand) → Left Stick side (tmpGpR).
+        const goal = paw.side < 0 ? this.tmpGpL : this.tmpGpR;
+        paw.pos.copy(paw.spring.step(goal, dt));
         paw.last.copy(paw.pos);
         return;
       }
