@@ -955,9 +955,10 @@ export class KuroCatEngine3D {
   private directRafPrevMs = 0;
   private vsyncMs = 16.67;
   private vsyncSamples = 0;
-  // rAF frame-skip accumulator for full-rate (busy) animation — vsync-aligned, no setTimeout jitter.
+  // rAF frame-skip gate for full-rate (busy) animation — vsync-aligned, no setTimeout jitter.
   private paceFull = false;
   private nextRenderAt = 0;
+  private busyTargetMs = 16.67;
   private gameActive = false;
   private lastGamepadInput = -100;
   private readonly tmpGpL = new THREE.Vector3();
@@ -1981,10 +1982,10 @@ export class KuroCatEngine3D {
     const frameId = this.rafId;
     const workStart = performance.now();
 
-    // Full-rate pacing: skip whole frames until the target interval elapses. This keeps the
-    // animation vsync-aligned (rAF-driven) instead of timer-throttled, so it stays smooth on
-    // high-Hz panels while still capping at 60/30 FPS. dt accumulates so motion stays correct.
-    if (this.paceFull && this.nextRenderAt > 0 && nowMs + 0.5 < this.nextRenderAt) {
+    // Full-rate pacing: skip a frame only when it would land well before the target interval
+    // (half-vsync early). This keeps 60 Hz displays at a solid 60 FPS instead of skipping every
+    // other frame, while still capping high-Hz panels near 60/30 FPS without timer jitter.
+    if (this.paceFull && this.nextRenderAt > 0 && nowMs + this.vsyncMs * 0.5 < this.nextRenderAt) {
       this.directRafPrevMs = nowMs;
       this.rafId = requestAnimationFrame(this.renderFrame);
       return;
@@ -2078,7 +2079,7 @@ export class KuroCatEngine3D {
       this.treatActive ||
       this.treatPhase !== 'idle' ||
       this.treatPopScale > 0.005 ||
-      this.sScruff.v !== 0 ||
+      Math.abs(this.sScruff.v) > 0.02 ||
       Math.abs(this.sScruffSwing.v) > 0.02 ||
       Math.abs(this.sScruffPend.v) > 0.02 ||
       Math.abs(this.sScruffFlail.v) > 0.02 ||
@@ -2101,8 +2102,12 @@ export class KuroCatEngine3D {
       this.paceFull = true;
       this.isIdlePacing = false;
       this.directRafPrevMs = nowMs;
-      // Schedule the next target render time; the top-of-frame guard skips intermediate frames.
-      this.nextRenderAt = nowMs + targetMs;
+      this.busyTargetMs = targetMs;
+      // Advance the target by whole intervals from the last target (not from now), so skipped
+      // frames stay phase-locked to vsync instead of drifting.
+      this.nextRenderAt = this.nextRenderAt > 0 && nowMs >= this.nextRenderAt
+        ? this.nextRenderAt + targetMs
+        : nowMs + targetMs;
       this.rafId = requestAnimationFrame(this.renderFrame);
       return;
     }
@@ -2183,6 +2188,9 @@ export class KuroCatEngine3D {
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
+    // Kick the loop out of idle pacing so the swap + landing pop animate at full rate.
+    this.lastInput = this.elapsed;
+    this.wakeRendering();
   }
 
   public setRenderStyle(style: RenderStyle3D): void {

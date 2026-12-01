@@ -385,7 +385,7 @@ function syncEngine3DState(): void {
   engine3d.setCollar(collar);
   engine3d.setHeadphones(shouldWearHeadphonesNow());
   if (settings.catNameTag) engine3d.setNameTag(settings.catNameTag);
-  engine3d.setGameActive(gameActive || gamepadPreviewActive());
+  engine3d.setGameActive(gameActive);
   engine3d.setGamepadActive(shouldUseGamepadNow());
   engine3d.setKeyboardConfig(kbLayout, kbOrient);
   engine3d.setMouseOrientation(settings.mouseOrientation);
@@ -942,7 +942,9 @@ function handleGamepadState(st: GamepadState): void {
   }
   if (nowActive !== gpActive) {
     gpActive = nowActive;
-    if (active3d && engine3d) engine3d.setGameActive(nowActive || gameActive);
+    // Preview mode only shows the controller/headphones; it must not flip gameActive, which
+    // would drop the renderer into 30 FPS eco pacing and make everything look choppy.
+    if (active3d && engine3d) engine3d.setGameActive(gameActive);
   }
   // Feed the live pad state to the 3D controller so paws/tail operate it.
   if (active3d && engine3d) engine3d.onGamepadState(st);
@@ -2468,7 +2470,7 @@ async function bootstrap(): Promise<void> {
       void applySettingsPatch({ gamepadMode: gamepadAttr });
       // Re-evaluate headphones and release any held gamepad keys immediately on mode change.
       engine3d?.setHeadphones(shouldWearHeadphonesNow());
-      engine3d?.setGameActive(gameActive || gamepadPreviewActive());
+      engine3d?.setGameActive(gameActive);
       engine3d?.setGamepadActive(shouldUseGamepadNow());
       handleGamepadState({ active: gamepadActive, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 });
       syncMenuUI();
