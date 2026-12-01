@@ -3144,9 +3144,8 @@ export class KuroCatEngine3D {
   // ---- Scruff (拎脖/掐脖) drag API ----
   /** Raycasts the pet to decide whether a grab landed on the nape (拎脖) or throat (掐脖). */
   public hitTestScruff(clientX: number, clientY: number): 'nape' | 'choke' | 'none' {
-    if (this.currentSkin?.modelProfile?.glb) return 'none'; // GLB rigs (Naiwa) have no scruff pose
-    // Use the pet's on-screen box (robust regardless of which mesh the ray would hit). The whole
-    // pet is "grabbable"; upper half = nape lift, the lower neck band = throat choke.
+    // The whole pet is "grabbable" via its on-screen box; upper half = nape lift, lower neck band = choke.
+    // GLB rigs (Naiwa) don't have a scruff bone, but we still lift/sway the whole body for a matching drag.
     const r = this.viewport;
     if (r.width < 2 || r.height < 2) return 'none';
     const rx = (clientX - r.left) / r.width;
@@ -4411,6 +4410,9 @@ export class KuroCatEngine3D {
     this.glbActor?.pose(dt, { head: this.headRot, lean: this.bend.x, hunch: this.bend.z,
       blink: 0, anger: this.privacyMode ? 0 : cross, sleeping: this.sleepAmt,
       gesture: act ? { kind: act.kind, age: t - act.t0, duration: act.dur, side: act.side } : undefined, roll: this.rollPose,
+      scruff: this.glbActor?.liveRig && this.scruffAmt > 0.01
+        ? { amount: this.scruffAmt, swing: this.scruffSwing, grip: this.scruffGrip, dizzy: this.dizzyAmt }
+        : undefined,
       drink: this.propHandle && !this.privacyMode ? { kind: this.propKind, phase: this.propPhase,
         progress: this.propPhase === 'rest' ? 0 : this.propPhaseT / this.propPhaseDur[this.propPhase],
         reaction: propReaction } : undefined });
@@ -4793,6 +4795,15 @@ export class KuroCatEngine3D {
         paw.pos.copy(paw.spring.step(this.tmpV2, dt)); paw.last.copy(paw.pos); return;
       }
 
+      // Scruff/lift (GLB rig): let Naiwa's live rig dangle the arms while being lifted.
+      if (this.glbActor?.liveRig && this.scruffAmt > 0.01 && !rolling) {
+        this.tmpV2.copy(tuckHome);
+        this.glbActor.liveRig.handGoal(paw.side, tuckHome, this.tmpV2);
+        paw.pos.copy(paw.spring.step(this.tmpV2, dt));
+        paw.last.copy(paw.pos);
+        return;
+      }
+
       // Return to the relaxed belly pose after the gesture.
       paw.pos.copy(paw.spring.step(tuckHome, dt));
       paw.last.copy(paw.pos);
@@ -4867,6 +4878,10 @@ export class KuroCatEngine3D {
     this.applyGroundRoll();
     this.applyScruffPose();
     this.updateHindLegs(t);
+    if (this.glbActor?.liveRig && this.rollPose.tuck <= 0) {
+      // Naiwa has no scruff bone: lift/sway the whole body from the nape instead.
+      this.glbActor.scruffLift(this.scruffAmt, this.scruffSwing);
+    }
     this.glbActor?.roll(this.rollPose);
     if (this.glbActor?.supportsContacts) this.glbActor.finishFrame(dt);
 

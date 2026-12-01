@@ -68,8 +68,7 @@ export class GlbActor {
   contacts(dt: number, frame: NaiwaContacts): void { this.liveRig?.contacts(dt, frame); }
   /** Apply the shared roll AFTER contact solving. Normalization never changes. */
   roll(pose: GroundRollPose): void {
-    if (!this.liveRig || pose.tuck <= 0) return;
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), pose.lean)
+    if (!this.liveRig || pose.tuck <= 0) return;    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), pose.lean)
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), pose.twist));
     const pivot = new THREE.Vector3(0, .82, 0), offset = pivot.clone().sub(pivot.clone().applyQuaternion(q));
     offset.z -= pose.retreat;
@@ -82,6 +81,16 @@ export class GlbActor {
     const blend = THREE.MathUtils.smoothstep(pose.tuck, 0, .15);
     if (Number.isFinite(lowest)) offset.y += (.025 - lowest) * blend;
     this.motionRoot.quaternion.copy(q); this.motionRoot.position.copy(offset);
+    this.motionRoot.updateMatrixWorld(true);
+  }
+  /** Lift + sway the whole body from the nape while scruff-dragging (Naiwa has no scruff bone). */
+  scruffLift(amount: number, swing: number): void {
+    if (!this.liveRig) return;
+    const a = Math.max(0, Math.min(1, amount));
+    if (a <= 0.001) return;
+    const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), swing * 0.16 * a);
+    this.motionRoot.quaternion.copy(tilt);
+    this.motionRoot.position.set(0, a * 0.42, 0);
     this.motionRoot.updateMatrixWorld(true);
   }
   /** Bounds must see the final live pose, including arms and roll. */

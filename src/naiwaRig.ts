@@ -10,6 +10,8 @@ export interface NaiwaFrame {
   lean: number; hunch: number;
   blink: number; anger: number; sleeping: number;
   gesture?: NaiwaGesture; roll?: GroundRollPose; drink?: NaiwaDrink;
+  /** Scruff/lift drag: 0..1 lift amount, swing = horizontal sway (-1..1), grip = nape|choke, dizzy = 0..1. */
+  scruff?: { amount: number; swing: number; grip: 'nape' | 'choke'; dizzy: number };
 }
 export interface NaiwaContacts {
   left: THREE.Vector3; right: THREE.Vector3;
@@ -90,6 +92,8 @@ export class NaiwaRig {
   private drink = drinkMotion();
   private tongueAmount = 0;
   private tongueGoal = new THREE.Vector3();
+  // Scruff drag: smoothed lift + passive limb sway while dangling.
+  private scruff = { amount: 0, swing: 0, flail: 0 };
   private torsoClock = TORSO_INTERVAL;
   private torsoPose = { stretch: 0, roll: 0, mode: '' };
   private pupils: Array<{ mesh: THREE.Mesh; positions: Float32Array; normals: Float32Array; center: THREE.Vector3 }> = [];
@@ -196,6 +200,23 @@ export class NaiwaRig {
       -.06 * this.wave.side * this.wave.lift, -.055 * this.roll.wiggle);
     this.rotate('head', .035 * this.drink.swallow, 0, 0);
     this.rotate('chest', -.045 * this.drink.burp, 0, 0);
+    // Scruff/lift drag: hang from the nape with the head lolling and limbs dangling.
+    const sc = input.scruff;
+    const scTarget = sc ? clamp(sc.amount, 0, 1) : 0;
+    this.scruff.amount += (scTarget - this.scruff.amount) * (1 - Math.exp(-10 * dt));
+    const swingTarget = sc ? clamp(sc.swing, -1, 1) : 0;
+    this.scruff.swing += (swingTarget - this.scruff.swing) * (1 - Math.exp(-9 * dt));
+    // Angry flailing (choke or dizzy-free) swings limbs; fainting stills them into a passive sway.
+    const wantFlail = !!sc && sc.amount > .3 && sc.dizzy < .45;
+    this.scruff.flail += ((wantFlail ? 1 : 0) - this.scruff.flail) * (1 - Math.exp(-8 * dt));
+    const sk = this.scruff.amount;
+    if (sk > .001) {
+      const sway = Math.sin(this.time * 2.1) * (.05 + .10 * this.scruff.flail);
+      const loll = this.scruff.flail * .12 * Math.sin(this.time * 9.0);
+      this.rotate('spine', .10 * sk, 0, -this.scruff.swing * .30 * sk + loll * .4);
+      this.rotate('chest', .14 * sk, this.scruff.swing * .16 * sk, -this.scruff.swing * .26 * sk + loll * .5);
+      this.rotate('head', .30 * sk + loll + sway * sk, this.scruff.swing * .30 * sk, -this.scruff.swing * .42 * sk + loll);
+    }
     this.expression += (Math.max(clamp(input.anger, 0, 1), this.roll.play * .72) - this.expression) * (1 - Math.exp(-12 * dt));
     // Mixer expression tracks cannot independently puff cheeks or sustain anger.
     this.morph('CheekPuff.L', 0);
@@ -231,6 +252,16 @@ export class NaiwaRig {
   }
   /** World-space goals, before the final ground-roll transform. */
   handGoal(side: number, home: THREE.Vector3, out: THREE.Vector3): boolean {
+    // Scruff/lift: arms hang straight down from the raised body and sway with the drag.
+    if (this.scruff.amount > .01 && this.roll.tuck <= 0) {
+      const sk = this.scruff.amount;
+      const sway = this.scruff.swing * .30 + Math.sin(this.time * 2.4 + side) * .06 * this.scruff.flail;
+      const flail = this.scruff.flail * .16 * Math.sin(this.time * 8.5 + side * 1.7);
+      const head = position(this.head);
+      out.set(head.x + side * .30 + sway + flail, head.y - .70 - .10 * sk, head.z + .34 + flail * .6);
+      out.lerpVectors(home, out, sk);
+      return true;
+    }
     if (this.roll.tuck > 0) {
       const amount = side < 0 ? this.roll.left : this.roll.right;
       const embrace = new THREE.Vector3(side * (.32 + .035 * this.roll.wiggle), .91 + amount * .12, .68);
