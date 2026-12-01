@@ -369,6 +369,13 @@ export class CatAudio {
     this.treatBlip(300, 0.1, 'triangle', 0.08, 460);
   }
 
+  /** Short cartoon burp after eating a file. */
+  public playBurp(): void {
+    if (!this.enabled) return;
+    this.treatBlip(120, 0.18, 'sawtooth', 0.09, 220);
+    window.setTimeout(() => this.treatBlip(95, 0.22, 'sawtooth', 0.07, 180), 120);
+  }
+
   private static async fetchAudioArrayBuffer(url: string): Promise<ArrayBuffer> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`audio fetch ${res.status}`);

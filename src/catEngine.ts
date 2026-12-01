@@ -609,6 +609,14 @@ export class KuroCatEngine {
     this.wakeRendering();
     this.spawnHeartParticle(true);
     this.triggerIdleAction('cuddle');
+    // A little burp a beat after swallowing.
+    window.setTimeout(() => {
+      if (this.privacyMode) return;
+      this.burpKick = 1;
+      this.spawnMouthBubbles();
+      catAudio.playBurp();
+      this.wakeRendering();
+    }, 900);
   }
 
   public triggerIdleAction(rawKind: string, fromMenu = false): boolean {

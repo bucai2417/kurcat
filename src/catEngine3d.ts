@@ -2351,9 +2351,13 @@ export class KuroCatEngine3D {
     const sideChanged = side !== this.propSide;
     this.propSide = side;
     this.propKind = cfg.kind;
-    // Treat is a dedicated 3D lick system (startTreatMode), not the drink-prop cup.
+    // Treat is a dedicated 3D lick system; keep a Churu tube resting on the desk to click.
     if (this.propKind === 'treat') {
       this.clearProp();
+      this.buildTreatProp();
+      this.applyTreatFlavorMaterials();
+      this.placeTreatOnDesk();
+      this.wakeRendering();
       return;
     }
     if (!this.propEnabled) {
@@ -2410,6 +2414,11 @@ export class KuroCatEngine3D {
   /** Clicking the cup refills it, or drinks from it if it still has liquid. */
   public clickProp(): 'refilled' | 'sipped' | 'busy' {
     if (this.currentSkin?.modelProfile?.glb && !this.glbActor?.supportsContacts) return 'busy';
+    if (this.propKind === 'treat') {
+      if (this.treatActive || this.privacyMode || this.sleepReaction.visible(this.elapsed) || this.rollPose.tuck > 0) return 'busy';
+      this.startTreatMode();
+      return 'sipped';
+    }
     if (!this.propHandle || this.privacyMode || this.sleepReaction.visible(this.elapsed) || this.rollPose.tuck > 0 || this.idleAct?.kind === 'roll') return 'busy';
     if (this.propPhase !== 'rest') return 'busy';
     this.wake();
@@ -2439,6 +2448,16 @@ export class KuroCatEngine3D {
    * was rendered with, so it stays accurate at any window size or pet scale.
    */
   public hitTestProp(clientX: number, clientY: number): boolean {
+    if (this.propKind === 'treat') {
+      if (!this.treatBuilt || !this.treatGroup.visible || this.treatActive) return false;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return false;
+      const area = modelHitArea(this.treatGroup, this.camera, this.viewport.width, this.viewport.height);
+      if (!area) return false;
+      const x = (clientX - rect.left) / rect.width;
+      const y = (clientY - rect.top) / rect.height;
+      return Math.abs(x - area.cx) <= area.rx && Math.abs(y - area.cy) <= area.ry;
+    }
     if (!this.propHandle || !this.propEnabled) return false;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return false;
@@ -2566,6 +2585,23 @@ export class KuroCatEngine3D {
     );
     this.treatGroup.visible = false;
     this.scene.add(this.treatGroup);
+  }
+
+  /** Rest the Churu tube on the desk next to the keyboard when idle (clickable to feed). */
+  private placeTreatOnDesk(): void {
+    if (!this.treatBuilt || this.treatActive) return;
+    const home = this.getPropHome(this.tmpV1);
+    this.treatGroup.position.copy(home);
+    this.treatGroup.position.y = 0.06;
+    this.treatGroup.quaternion.setFromUnitVectors(this.treatXAxis, new THREE.Vector3(-0.82, 0.16, 0.5).normalize());
+    this.treatGroup.scale.setScalar(0.9);
+    this.treatGroup.visible = this.propEnabled && this.propKind === 'treat';
+    if (this.treatBodyMesh) {
+      this.treatBodyMesh.scale.set(0.76, 1, 1);
+      this.treatRolledMesh.position.x = 0.076 + 0.76 + 0.014;
+      this.treatPureeMesh.visible = true;
+      this.treatPureeMesh.scale.setScalar(0.82);
+    }
   }
 
   private applyTreatFlavorMaterials(): void {
@@ -3187,6 +3223,21 @@ export class KuroCatEngine3D {
         1.1,
       );
     }
+    // A little burp a beat after swallowing (works for cats and the Naiwa frog).
+    window.setTimeout(() => {
+      if (this.privacyMode) return;
+      this.sSquash.kick(-0.5);
+      if (!this.glbActor?.socket('mouth', this.tmpFxPos)) {
+        this.tmpFxPos.set(0, -0.08, 0.45).applyMatrix4(this.headMount.matrixWorld);
+      }
+      for (let i = 0; i < 3; i++) {
+        this.spawnFx('bubble', this.tmpFxPos, new THREE.Vector3((i - 1) * 0.12, 0.26 + i * 0.06, 0.18), 0.11 + i * 0.025, 0.9);
+      }
+      // Naiwa GLB rigs play their own burp clip if available.
+      this.glbActor?.trigger('burp');
+      catAudio.playBurp();
+      this.wakeRendering();
+    }, 900);
   }
 
   public triggerCrossDemo(): void {
@@ -4209,6 +4260,10 @@ export class KuroCatEngine3D {
       this.syncTreatPropTransform();
     } else {
       this.positionProp();
+      // Decay treat-only expression amounts even when the treat system is idle (e.g. after
+      // eating a dropped file), so the eyes don't stay shut.
+      this.treatLickAmt += (0 - this.treatLickAmt) * approach(14, dt);
+      this.treatBlissAmt += (0 - this.treatBlissAmt) * approach(9, dt);
     }
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
