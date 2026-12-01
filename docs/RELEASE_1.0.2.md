@@ -1,6 +1,6 @@
-# DIY-Cat 1.1.0
+# DIY-Cat 1.0.2
 
-DIY-Cat 1.1.0 让桌面宠物「可以被拎起来」：3D 猫与奶蛙支持拎脖/掐脖拖拽，四肢自然下垂摇摆，猛晃会逐渐生气、持续摇晃会晕倒；同时新增可握持的 3D 游戏手柄道具，并修复边缘窥探导致的卡死与 3D 帧率问题。
+DIY-Cat 1.0.2 让桌面宠物「可以被拎起来」：3D 猫与奶蛙支持拎脖/掐脖拖拽，四肢自然下垂摇摆，猛晃会逐渐生气、持续摇晃会晕倒；同时新增可握持的 3D 游戏手柄道具，并修复边缘窥探导致的卡死与 3D 帧率问题。
 
 ## 更新内容
 
@@ -30,18 +30,18 @@ DIY-Cat 1.1.0 让桌面宠物「可以被拎起来」：3D 猫与奶蛙支持拎
 
 ### 📦 其他
 
-- 版本号升级到 1.1.0；设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型包格式保持兼容。
+- 版本号升级到 1.0.2；设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型包格式保持兼容。
 
 ## 下载选择
 
 | 系统 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | `DIY-Cat-1.1.0-x64-setup.exe` | 安装版 |
-| Windows 10 / 11 x64 | `DIY-Cat-1.1.0-x64-portable.zip` / `DIY-Cat-1.1.0-windows-x64.exe` | 便携版 |
-| macOS Intel / Apple Silicon | `DIY-Cat-v1.1.0-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |
-| Linux amd64 / arm64 | `DIY-Cat-v1.1.0-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |
-| Android 8.0+ | `DIY-Cat-1.1.0-android.apk` | 2D 悬浮宠物，另附 SHA-256 |
-| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.1.0-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |
+| Windows 10 / 11 x64 | `DIY-Cat-1.0.2-x64-setup.exe` | 安装版 |
+| Windows 10 / 11 x64 | `DIY-Cat-1.0.2-x64-portable.zip` / `DIY-Cat-1.0.2-windows-x64.exe` | 便携版 |
+| macOS Intel / Apple Silicon | `DIY-Cat-v1.0.2-macos-universal.dmg` | Universal 应用，也提供 app.tar.gz |
+| Linux amd64 / arm64 | `DIY-Cat-v1.0.2-linux-<arch>.deb` / `.AppImage` | 按 CPU 架构选择 |
+| Android 8.0+ | `DIY-Cat-1.0.2-android.apk` | 2D 悬浮宠物，另附 SHA-256 |
+| Windows 7 SP1 / 8.1 x64 | `DIY-Cat-1.0.2-win7-x64-experimental.zip` | 实验兼容包，见下方限制 |
 
 ## 使用方法
 
@@ -56,11 +56,11 @@ DIY-Cat 1.1.0 让桌面宠物「可以被拎起来」：3D 猫与奶蛙支持拎
 
 ## 制作与发布教程
 
-- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.1.0/docs/RESOURCE_AUTHORING.md)
-- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.1.0/docs/model-packs.md)
-- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.1.0/model-store/README.md)
-- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.1.0/docs/ANDROID.md)
-- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.1.0/docs/LEGACY_WINDOWS.md)
+- [完整制作教程：宠物、键盘、鼠标（2D / 3D）](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/RESOURCE_AUTHORING.md)
+- [模型包协议、动作与兼容要求](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/model-packs.md)
+- [将资源发布到 GitHub 商城目录](https://github.com/bucai2417/kurcat/blob/v1.0.2/model-store/README.md)
+- [Android 安装与权限](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/ANDROID.md)
+- [旧版 Windows 使用与排查](https://github.com/bucai2417/kurcat/blob/v1.0.2/docs/LEGACY_WINDOWS.md)
 
 ## 当前范围与验证说明
 

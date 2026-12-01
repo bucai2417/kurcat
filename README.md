@@ -2,15 +2,15 @@
 
 本项目修改自https://github.com/qianyiai/kurocat的5.11版本
 
-> **当前版本：1.1.0** · [项目仓库](https://github.com/bucai2417/kurcat) · [下载与发布记录](https://github.com/bucai2417/kurcat/releases) · [GitHub Actions 构建](#github-actions-build)
+> **当前版本：1.0.2** · [项目仓库](https://github.com/bucai2417/kurcat) · [下载与发布记录](https://github.com/bucai2417/kurcat/releases) · [GitHub Actions 构建](#github-actions-build)
 
 轻量级 **Windows（Win10/11；Win7/8.1 实验包）/ macOS（10.15+ Apple Silicon & Intel）/ Linux（银河麒麟 KylinOS / Ubuntu / UOS）** 透明置顶桌面打字猫咪伴侣（开箱自带 **7 款猫咪皮肤 + 🐸 奶蛙 + 🐳 大肥鱼（鲸鱼娘）**：经典小黑猫、暖奶茶布偶猫、大橘猫、三花猫、奶牛猫、暹罗猫、奶猫、奶蛙、大肥鱼，支持**输密码自动闭眼/捂眼防偷窥**，并原生内置 **MCP 协议服务端**，支持用 AI 一句话定制或新增更多你自己的猫咪！），基于 **Tauri v2（Rust 全局原生钩子 + 内置 MCP 引擎 + HTML5 Canvas 2D + Three.js 3D）** 打造。桌面版支持透明窗口与全局键鼠监听；系统运行库要求以对应平台构建产物为准。
 
-DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，版本从 **1.0.0** 开始，当前为 **1.1.0**。程序检查更新和下载安装均使用 `bucai2417/kurcat` 的正式 Releases，仅识别 `DIY-Cat-` 开头的发布包，不把旧 KuroCat 4.x / 5.x 版本当成更新。已有设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型格式保留兼容。
+DIY-Cat 在上游 KuroCat 的基础上继续开发 2D / 3D 互动与模型库，版本从 **1.0.0** 开始，当前为 **1.0.2**。程序检查更新和下载安装均使用 `bucai2417/kurcat` 的正式 Releases，仅识别 `DIY-Cat-` 开头的发布包，不把旧 KuroCat 4.x / 5.x 版本当成更新。已有设置目录、MCP 服务 ID `kurocat` 与 `.kurocat.json` 模型格式保留兼容。
 
-## 1.1.0 更新
+## 1.0.2 更新
 
-1.1.0 新增拎脖拖拽、3D 手柄道具与边缘防卡死，并优化 3D 帧率与切换动画。完整说明见 [1.1.0 发布文档](docs/RELEASE_1.1.0.md)。
+1.0.2 新增拎脖拖拽、3D 手柄道具与边缘防卡死，并优化 3D 帧率与切换动画。完整说明见 [1.0.2 发布文档](docs/RELEASE_1.0.2.md)。
 
 - **拎脖拖拽**：3D 猫与奶蛙都能被拎起/掐脖拖动，四肢自然下垂摇摆；猛晃会逐渐生气（露牙、手脚乱抓），持续摇晃会晕倒（星星），晕后停止乱抓只随拖拽被动摆动。
 - **3D 游戏手柄**：设置里选「游戏手柄」后，桌面上出现可握持的 Pro 手柄，猫的双爪与尾巴操作摇杆/按键/扳机，摇杆倾斜带动身体；新增「预览」模式，无需真实手柄即可查看模型握持。
