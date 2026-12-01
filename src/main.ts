@@ -1698,6 +1698,10 @@ async function bootstrap(): Promise<void> {
       if (!(e.buttons & 1)) { finishPress(); return; }
       const id = gesture.move(e.screenX, e.screenY); if (id === null) return;
       propClick = null; source.classList.add('pet-dragging');
+      // Dragging the pet away from the bezel: drop the edge-peek slide so the full body
+      // returns to view instead of staying half-hidden while being moved.
+      engine.setPeekEdge('none');
+      engine3d?.setPeekEdge?.('none');
       // Scruff drag: lift the cat and feed drag velocity (screen coords track the moving window).
       if (scruffGrab !== 'none' && active3d && engine3d) {
         if (!scruffDragActive) {

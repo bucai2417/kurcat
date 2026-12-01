@@ -2483,9 +2483,16 @@ export class KuroCatEngine3D {
     menuBox?: { cx: number; cy: number; rx: number; ry: number } | null;
     updateBox?: { cx: number; cy: number; rx: number; ry: number } | null;
   } {
+    const catRegion = (this.glbActor && modelHitArea(this.glbActor.root, this.camera, this.viewport.width, this.viewport.height)) || { cx: 0.5, cy: 0.44, rx: 0.30, ry: 0.36 };
+    // Edge-Peek slides the body off-bezel; the fixed centre cat region would then miss the
+    // visible peeking head, so the pet becomes unclickable/un-draggable (stuck at the edge).
+    // While peeking, widen the cat region to the whole pet box so it can always be grabbed.
+    const cat = this.peekAmount > 0.01
+      ? { cx: 0.5, cy: 0.5, rx: 0.5, ry: 0.5 }
+      : catRegion;
     return {
       petBox: this.windowRegion(0.5, 0.5, 0.5, 0.5),
-      cat: (this.glbActor && modelHitArea(this.glbActor.root, this.camera, this.viewport.width, this.viewport.height)) || { cx: 0.5, cy: 0.44, rx: 0.30, ry: 0.36 },
+      cat,
       desk: { cx: 0.5, cy: 0.78, rx: 0.40, ry: 0.20 },
       prop: this.propEnabled && (!this.currentSkin?.modelProfile?.glb || this.glbActor?.supportsContacts) ? this.propScreenRegion() : null,
       menuBox: null,

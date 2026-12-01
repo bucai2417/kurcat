@@ -514,6 +514,12 @@ export class KuroCatEngine {
       regions.cat = { cx: l.centerX / l.logicalW, cy: (l.baseY - l.bodyHeight * 0.40) / l.logicalH,
         rx: l.bodyHeight * 0.41 / l.logicalW, ry: l.bodyHeight * 0.46 / l.logicalH };
     }
+    // Edge-Peek slides the body off-bezel; the fixed cat region then misses the visible
+    // peeking head, so the pet becomes unclickable/un-draggable (stuck at the edge).
+    // While peeking, widen the cat region to the whole pet box so it can always be grabbed.
+    if (this.peekAmount > 0.01) {
+      regions.cat = { cx: petBox.cx, cy: petBox.cy, rx: petBox.rx, ry: petBox.ry };
+    }
     return regions;
   }
 
