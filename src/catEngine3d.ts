@@ -3202,7 +3202,16 @@ export class KuroCatEngine3D {
     const cy = clamp(velY, -2.8, 2.8);
     this.scruffDragVelX = this.scruffDragVelX * 0.40 + cx * 0.60;
     this.sScruffSwing.kick(-cx * 2.1);
-    if (!this.privacyMode) this.recordScruffShake(cx, cy, this.elapsed);
+    if (!this.privacyMode) {
+      // Sustained vigorous motion builds anger even without a clean direction reversal, so the
+      // cat visibly gets cross (teeth + flailing) when shaken hard in any pattern.
+      const speed = Math.hypot(cx, cy);
+      if (speed > 0.18) {
+        const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
+        this.pokeAnnoy((0.10 + 0.35 * Math.min(1, speed)) * chokeMult * 0.08);
+      }
+      this.recordScruffShake(cx, cy, this.elapsed);
+    }
     this.wakeRendering();
   }
 
@@ -3213,7 +3222,7 @@ export class KuroCatEngine3D {
   }
 
   private recordScruffShake(velX: number, velY: number, now: number): void {
-    if (now - this.scruffShakeLastAt > 0.70) {
+    if (now - this.scruffShakeLastAt > 0.90) {
       this.scruffShakeXDir = 0; this.scruffShakeXOpp = 0;
       this.scruffShakeYDir = 0; this.scruffShakeYOpp = 0;
     }
@@ -3221,19 +3230,19 @@ export class KuroCatEngine3D {
     const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
     const checkAxis = (vel: number, dir: -1 | 0 | 1, opp: number, times: number[]) => {
       const mag = Math.abs(vel);
-      if (mag < 0.08) return { dir, opp, times, triggered: false };
+      if (mag < 0.05) return { dir, opp, times, triggered: false };
       const sign: -1 | 1 = vel > 0 ? 1 : -1;
       if (dir === 0) {
         const nextOpp = opp + mag;
-        if (nextOpp >= 0.80) return { dir: sign, opp: 0, times, triggered: false };
+        if (nextOpp >= 0.45) return { dir: sign, opp: 0, times, triggered: false };
         return { dir: 0 as -1 | 0 | 1, opp: nextOpp, times, triggered: false };
       }
       if (sign === dir) return { dir, opp: Math.max(0, opp - mag * 0.5), times, triggered: false };
       const nextOpp = opp + mag;
-      if (nextOpp >= 1.15) {
+      if (nextOpp >= 0.60) {
         const lastTs = times.length > 0 ? times[times.length - 1] : -100;
-        const recent = times.filter((ts) => now - ts <= 2.4);
-        if (now - lastTs >= 0.09) recent.push(now);
+        const recent = times.filter((ts) => now - ts <= 3.0);
+        if (now - lastTs >= 0.07) recent.push(now);
         const triggered = recent.length >= 3;
         return { dir: sign, opp: 0, times: triggered ? recent.slice(-2) : recent, triggered };
       }
@@ -3244,7 +3253,7 @@ export class KuroCatEngine3D {
     const ry = checkAxis(velY, this.scruffShakeYDir, this.scruffShakeYOpp, this.scruffShakeYTimes);
     this.scruffShakeYDir = ry.dir; this.scruffShakeYOpp = ry.opp; this.scruffShakeYTimes = ry.times;
     // Every real back-and-forth makes the cat angrier; enough shakes make it faint.
-    if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.11 * chokeMult);
+    if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.16 * chokeMult);
     if (rx.triggered || ry.triggered) this.triggerDizzyDemo(3.8);
   }
 

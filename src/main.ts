@@ -255,6 +255,39 @@ let lastPetClickAt = 0;
 let scruffGrab: 'nape' | 'choke' | 'none' = 'none';
 let scruffLastScreen = { x: 0, y: 0, t: 0 };
 let scruffDragActive = false;
+// Which input source last fed drag velocity. The DOM pointermove and the global mouse hook use
+// different coordinate spaces (CSS vs physical pixels), so mixing their deltas corrupts velocity.
+// We treat whichever source delivered most recently as authoritative and reset the baseline on a switch.
+let scruffVelSource: 'none' | 'dom' | 'hook' = 'none';
+
+/**
+ * Feed one drag-velocity sample to the engine. The DOM pointer (CSS px) and the global hook
+ * (physical px) use different coordinate spaces, so we lock onto ONE source per drag session:
+ * the hook is preferred (reliable while the native window is dragged); the DOM pointer is only
+ * used until the first hook sample arrives. Interleaving both would corrupt the delta.
+ */
+function feedScruffVelocity(source: 'dom' | 'hook', x: number, y: number): void {
+  const now = performance.now();
+  if (scruffVelSource === 'none') {
+    scruffVelSource = source;
+    scruffLastScreen = { x, y, t: now };
+    return;
+  }
+  // Upgrade from DOM to the hook once, or drop a source that has gone stale (>250ms).
+  const stale = now - scruffLastScreen.t > 250;
+  if (source !== scruffVelSource) {
+    if (source === 'hook' || stale) {
+      scruffVelSource = source;
+      scruffLastScreen = { x, y, t: now };
+    }
+    return;
+  }
+  const dtSec = Math.max(0.008, (now - scruffLastScreen.t) / 1000);
+  const vx = (x - scruffLastScreen.x) / dtSec / 1000;
+  const vy = (y - scruffLastScreen.y) / dtSec / 1000;
+  scruffLastScreen = { x, y, t: now };
+  engine3d?.updateDragVelocity(vx, vy);
+}
 
 function normalizeKbLayout(v: string): KeyboardLayoutId {
   return v === '108' ? '108' : v === 'macbook' ? 'macbook' : '65';
@@ -1662,7 +1695,7 @@ async function bootstrap(): Promise<void> {
     gesture.cancel(); source?.classList.remove('pet-dragging');
     if (source && id !== null && source.hasPointerCapture(id)) source.releasePointerCapture(id);
     engine.onMouseUp('left'); engine3d?.onMouseUp('left');
-    if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; engine3d?.setDragging(false); }
+    if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; scruffVelSource = 'none'; engine3d?.setDragging(false); }
     void invoke('set_dragging', { dragging: false }).catch(() => {});
     if (clicked) click?.();
   };
@@ -1708,16 +1741,12 @@ async function bootstrap(): Promise<void> {
       if (scruffGrab !== 'none' && active3d && engine3d) {
         if (!scruffDragActive) {
           scruffDragActive = true;
+          scruffVelSource = 'none';
           engine3d.setDragging(true);
           engine3d.setScruffGrip(scruffGrab);
           scruffLastScreen = { x: e.screenX, y: e.screenY, t: performance.now() };
         }
-        const now = performance.now();
-        const dtSec = Math.max(0.008, (now - scruffLastScreen.t) / 1000);
-        const vx = (e.screenX - scruffLastScreen.x) / dtSec / 1000;
-        const vy = (e.screenY - scruffLastScreen.y) / dtSec / 1000;
-        scruffLastScreen = { x: e.screenX, y: e.screenY, t: now };
-        engine3d.updateDragVelocity(vx, vy);
+        feedScruffVelocity('dom', e.screenX, e.screenY);
       }
       const ready = pressReady;
       void (async () => {
@@ -1736,7 +1765,7 @@ async function bootstrap(): Promise<void> {
     source.addEventListener('pointerup', (e) => {
       if (pointerId !== e.pointerId) return;
       const clicked = gesture.release(); finishPress(clicked);
-      if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; engine3d?.setDragging(false); }
+      if (scruffDragActive) { scruffDragActive = false; scruffGrab = 'none'; scruffVelSource = 'none'; engine3d?.setDragging(false); }
       void invoke('save_window_pos').catch(() => {});
       // Double-click on the cat triggers a zone interaction: upper body = happy pet, lower = nose boop.
       if (clicked && !propClick) {
@@ -2241,12 +2270,7 @@ async function bootstrap(): Promise<void> {
           // Drive scruff drag velocity from the global hook's real screen coords — DOM pointermove
           // is unreliable while the native window itself is being dragged.
           if (scruffDragActive && active3d && engine3d) {
-            const now = performance.now();
-            const dtSec = Math.max(0.008, (now - scruffLastScreen.t) / 1000);
-            const vx = (p.x - scruffLastScreen.x) / dtSec / 1000;
-            const vy = (p.y - scruffLastScreen.y) / dtSec / 1000;
-            scruffLastScreen = { x: p.x, y: p.y, t: now };
-            engine3d.updateDragVelocity(vx, vy);
+            feedScruffVelocity('hook', p.x, p.y);
           }
           eng.onGlobalMouseMove(p.nx, p.ny);
           break;

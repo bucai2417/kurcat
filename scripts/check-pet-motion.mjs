@@ -1710,6 +1710,44 @@ test('frog closed eyelids never leave a second iris sliver beneath the sleeping 
 });
 
 
+test('scruff shake builds anger, bares teeth, then faints and stills the flailing', () => {
+  const e = engine3d();
+  e.setDragging(true);
+  e.setScruffGrip('nape');
+  tick(e, 0.2);
+  // Left-right shake at a realistic hand speed (matches the hook's normalized velocity scale).
+  let sign = 1;
+  let sawAngry = false;
+  let sawFlail = false;
+  let sawFierce = false;
+  let faintedAt = -1;
+  for (let frame = 0; frame < 300; frame++) {
+    if (frame % 24 === 0) sign = -sign;
+    e.updateDragVelocity(sign * 0.12, 0);
+    e.update(1 / 60);
+    e.scene.updateMatrixWorld();
+    if (e.isCross) sawAngry = true;
+    if (e.scruffFlail > 0.5) sawFlail = true;
+    if (e.scruffFierce > 0.5) sawFierce = true;
+    if (faintedAt < 0 && e.dizzyAmt > 0.6) faintedAt = frame;
+  }
+  assert.equal(sawAngry, true, 'shaking makes the cat cross');
+  assert.equal(sawFierce, true, 'cross scruff bares teeth (fierce face)');
+  assert.equal(sawFlail, true, 'cross scruff flails its limbs');
+  assert.ok(faintedAt > 0, 'sustained shaking makes it faint');
+  // After fainting, limbs stop fighting: flail decays while still scruffed.
+  for (let frame = 0; frame < 120; frame++) {
+    e.updateDragVelocity(sign * 0.12, 0);
+    e.update(1 / 60);
+    e.scene.updateMatrixWorld();
+  }
+  assert.ok(e.scruffFlail < 0.2, 'fainted cat stops flailing and only sways');
+  // Releasing lands with a squash pop.
+  e.setDragging(false);
+  assert.ok(e.scruffAmt > 0, 'still lifted right after release');
+});
+
+
 test('live Naiwa shares normal desks, real prop contacts, gaze and interruptible actions', async (t) => {
   const { Texture, Box3 } = await import('three');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
