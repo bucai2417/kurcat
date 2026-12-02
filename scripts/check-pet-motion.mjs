@@ -1712,9 +1712,12 @@ test('frog closed eyelids never leave a second iris sliver beneath the sleeping 
 
 test('scruff shake builds anger, bares teeth, then faints and stills the flailing', () => {
   const e = engine3d();
+  // hitTestScruff must accept a grab inside the pet box (the frontend relies on this to start a drag).
+  assert.notEqual(e.hitTestScruff(210, 120), 'none', 'upper-body grab is a valid scruff');
   e.setDragging(true);
   e.setScruffGrip('nape');
   tick(e, 0.2);
+  assert.ok(e.scruffAmt > 0.5, 'cat lifts off the desk when grabbed');
   // Noisy, vigorous shaking — like a real hand jittering the window: random direction and
   // magnitude, so clean left-right reversals are rare. Fainting must not depend on them.
   let seed = 12345;
@@ -1748,6 +1751,24 @@ test('scruff shake builds anger, bares teeth, then faints and stills the flailin
   // Releasing lands with a squash pop.
   e.setDragging(false);
   assert.ok(e.scruffAmt > 0, 'still lifted right after release');
+});
+
+test('a slow but sustained shake still faints (no velocity gate)', () => {
+  const e = engine3d();
+  e.setDragging(true);
+  e.setScruffGrip('nape');
+  tick(e, 0.2);
+  // Very small per-sample velocity, as a slow hand or a coarsely sampled hook would produce.
+  // Fainting must accumulate from continued motion, not a minimum speed.
+  let faintedAt = -1;
+  for (let frame = 0; frame < 600 && faintedAt < 0; frame++) {
+    e.updateDragVelocity((frame % 2 ? 1 : -1) * 0.05, 0);
+    e.update(1 / 60);
+    e.scene.updateMatrixWorld();
+    if (e.dizzyAmt > 0.6) faintedAt = frame;
+  }
+  assert.ok(faintedAt > 0, 'slow sustained shake eventually faints');
+  assert.ok(e.isCross, 'and the cat was cross first');
 });
 
 
