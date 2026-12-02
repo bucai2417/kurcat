@@ -1085,9 +1085,6 @@ export class KuroCatEngine3D {
   private scruffShakeYOpp = 0;
   private scruffShakeYTimes: number[] = [];
   private scruffShakeLastAt = -100;
-  // Sustained vigorous shaking accumulates toward fainting, independent of clean reversals.
-  private scruffShakeBuild = 0;   // 0..1 progress toward fainting
-  private scruffShakeMotionAt = -100;
   private dizzyAmt = 0;
   private dizzyUntil = -100;
   private dizzyGroup: THREE.Group | null = null;
@@ -3211,15 +3208,6 @@ export class KuroCatEngine3D {
       const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
       // Anger: any real movement builds it (no speed gate, so even a slow drag gets cross).
       if (speed > 0.02) this.pokeAnnoy(0.06 * chokeMult);
-      // Faint meter: accumulate from *elapsed time while moving*, independent of how big the
-      // per-sample velocity is. Every updateDragVelocity call means the pointer moved, so we add
-      // the real time since the last sample. This reliably fills during a sustained shake no
-      // matter how the mouse happens to be sampled, and only drains once motion stops.
-      const since = this.scruffShakeMotionAt < 0 ? 0.016 : clamp(this.elapsed - this.scruffShakeMotionAt, 0, 0.1);
-      if (speed > 0.02) {
-        this.scruffShakeBuild = Math.min(1, this.scruffShakeBuild + since * 1.1 * chokeMult);
-        this.scruffShakeMotionAt = this.elapsed;
-      }
       this.recordScruffShake(cx, cy, this.elapsed);
     }
     this.wakeRendering();
@@ -3229,8 +3217,6 @@ export class KuroCatEngine3D {
     this.scruffShakeXDir = 0; this.scruffShakeXOpp = 0; this.scruffShakeXTimes = [];
     this.scruffShakeYDir = 0; this.scruffShakeYOpp = 0; this.scruffShakeYTimes = [];
     this.scruffShakeLastAt = -100;
-    this.scruffShakeBuild = 0;
-    this.scruffShakeMotionAt = -100;
   }
 
   private recordScruffShake(velX: number, velY: number, now: number): void {
@@ -3264,9 +3250,8 @@ export class KuroCatEngine3D {
     this.scruffShakeXDir = rx.dir; this.scruffShakeXOpp = rx.opp; this.scruffShakeXTimes = rx.times;
     const ry = checkAxis(velY, this.scruffShakeYDir, this.scruffShakeYOpp, this.scruffShakeYTimes);
     this.scruffShakeYDir = ry.dir; this.scruffShakeYOpp = ry.opp; this.scruffShakeYTimes = ry.times;
-    // Every real back-and-forth makes the cat angrier; enough shakes make it faint.
+    // Every real back-and-forth makes the cat angrier.
     if (rx.dir !== 0 || ry.dir !== 0) this.pokeAnnoy(0.16 * chokeMult);
-    if (rx.triggered || ry.triggered) this.triggerDizzyDemo(3.8);
   }
 
   public triggerDizzyDemo(durSec = 3.8): void {
@@ -4173,18 +4158,6 @@ export class KuroCatEngine3D {
         this.crossSince = t;
         this.crossHuffDir = this.scruffDragVelX >= 0 ? -1 : 1;
       }
-      // Drain the faint meter when the shaking stops; trigger fainting once it's full and the
-      // cat is already visibly angry. This makes "shake hard and long enough" reliably faint,
-      // instead of depending on clean reversal counting that mouse noise never satisfies.
-      if (t - this.scruffShakeMotionAt > 0.30) {
-        this.scruffShakeBuild = Math.max(0, this.scruffShakeBuild - dt * 1.4);
-      }
-      if (this.scruffShakeBuild >= 1 && this.isCross && t >= this.dizzyUntil) {
-        this.scruffShakeBuild = 0;
-        this.triggerDizzyDemo(3.8);
-      }
-    } else {
-      this.scruffShakeBuild = Math.max(0, this.scruffShakeBuild - dt * 1.4);
     }
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
@@ -4982,10 +4955,12 @@ export class KuroCatEngine3D {
     }
     this.burpFxActive = burping;
     const wakeAngry = this.sleepReaction.active(t);
-    const caption = t < this.faintCaptionUntil ? '晕了…💫' : wakeAngry ? '还没睡够呢！' : t < this.soothedUntil ? '好啦，原谅你了' :
+    // While being dragged and cross, complain about the rough handling.
+    const scruffAngry = this.scruffAmt > 0.1 && this.isCross && !this.privacyMode;
+    const caption = t < this.faintCaptionUntil ? '晕了…💫' : scruffAngry ? '能不能轻点😡' : wakeAngry ? '还没睡够呢！' : t < this.soothedUntil ? '好啦，原谅你了' :
       propReaction.amount > 0.35 && this.propMood ? ({ coffee: '精神回来啦！', boba: '甜甜的好幸福', cola: '嗝，气泡冒出来了', energy: '元气充满！', pudding: '再来一口嘛', treat: '好吃！还想舔' }[this.propMood] ?? '') :
       typingPose.amount > 0.35 && this.typingReactions.kind ? ({ focus: '认真陪你打字', groove: '跟着节奏摇摆', excited: '越打越起劲！', grumpy: '爪爪忙不过来啦' }[this.typingReactions.kind]) : '';
-    this.updateCaption(caption, wakeAngry);
+    this.updateCaption(caption, wakeAngry || scruffAngry);
 
     for (let i = this.fxList.length - 1; i >= 0; i--) {
       const fx = this.fxList[i];
