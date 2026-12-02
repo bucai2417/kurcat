@@ -1085,6 +1085,9 @@ export class KuroCatEngine3D {
   private scruffShakeYOpp = 0;
   private scruffShakeYTimes: number[] = [];
   private scruffShakeLastAt = -100;
+  // Sustained vigorous shaking accumulates toward fainting, independent of clean reversals.
+  private scruffShakeBuild = 0;   // 0..1 progress toward fainting
+  private scruffShakeMotionAt = -100;
   private dizzyAmt = 0;
   private dizzyUntil = -100;
   private dizzyGroup: THREE.Group | null = null;
@@ -3206,9 +3209,16 @@ export class KuroCatEngine3D {
       // Sustained vigorous motion builds anger even without a clean direction reversal, so the
       // cat visibly gets cross (teeth + flailing) when shaken hard in any pattern.
       const speed = Math.hypot(cx, cy);
+      const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
       if (speed > 0.18) {
-        const chokeMult = this.scruffGrip === 'choke' ? 1.5 : 1;
         this.pokeAnnoy((0.10 + 0.35 * Math.min(1, speed)) * chokeMult * 0.08);
+      }
+      // Fainting does not rely on counting clean reversals (mouse noise rarely yields them).
+      // Vigorous shaking fills a progress meter that only the *shake* fills and that drains when
+      // the shaking stops — once it's full and the cat is already angry, it faints.
+      if (speed > 0.20) {
+        this.scruffShakeBuild = Math.min(1, this.scruffShakeBuild + (0.5 + 1.0 * Math.min(1, speed)) * 0.022 * chokeMult);
+        this.scruffShakeMotionAt = this.elapsed;
       }
       this.recordScruffShake(cx, cy, this.elapsed);
     }
@@ -3219,6 +3229,8 @@ export class KuroCatEngine3D {
     this.scruffShakeXDir = 0; this.scruffShakeXOpp = 0; this.scruffShakeXTimes = [];
     this.scruffShakeYDir = 0; this.scruffShakeYOpp = 0; this.scruffShakeYTimes = [];
     this.scruffShakeLastAt = -100;
+    this.scruffShakeBuild = 0;
+    this.scruffShakeMotionAt = -100;
   }
 
   private recordScruffShake(velX: number, velY: number, now: number): void {
@@ -4155,6 +4167,18 @@ export class KuroCatEngine3D {
         this.crossSince = t;
         this.crossHuffDir = this.scruffDragVelX >= 0 ? -1 : 1;
       }
+      // Drain the faint meter when the shaking stops; trigger fainting once it's full and the
+      // cat is already visibly angry. This makes "shake hard and long enough" reliably faint,
+      // instead of depending on clean reversal counting that mouse noise never satisfies.
+      if (t - this.scruffShakeMotionAt > 0.30) {
+        this.scruffShakeBuild = Math.max(0, this.scruffShakeBuild - dt * 1.4);
+      }
+      if (this.scruffShakeBuild >= 1 && this.isCross && t >= this.dizzyUntil) {
+        this.scruffShakeBuild = 0;
+        this.triggerDizzyDemo(3.8);
+      }
+    } else {
+      this.scruffShakeBuild = Math.max(0, this.scruffShakeBuild - dt * 1.4);
     }
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 

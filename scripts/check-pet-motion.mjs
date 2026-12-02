@@ -1715,15 +1715,18 @@ test('scruff shake builds anger, bares teeth, then faints and stills the flailin
   e.setDragging(true);
   e.setScruffGrip('nape');
   tick(e, 0.2);
-  // Left-right shake at a realistic hand speed (matches the hook's normalized velocity scale).
-  let sign = 1;
+  // Noisy, vigorous shaking — like a real hand jittering the window: random direction and
+  // magnitude, so clean left-right reversals are rare. Fainting must not depend on them.
+  let seed = 12345;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   let sawAngry = false;
   let sawFlail = false;
   let sawFierce = false;
   let faintedAt = -1;
-  for (let frame = 0; frame < 300; frame++) {
-    if (frame % 24 === 0) sign = -sign;
-    e.updateDragVelocity(sign * 0.12, 0);
+  for (let frame = 0; frame < 360; frame++) {
+    const vx = (rand() * 2 - 1) * 1.2;
+    const vy = (rand() * 2 - 1) * 0.9;
+    e.updateDragVelocity(vx, vy);
     e.update(1 / 60);
     e.scene.updateMatrixWorld();
     if (e.isCross) sawAngry = true;
@@ -1734,10 +1737,10 @@ test('scruff shake builds anger, bares teeth, then faints and stills the flailin
   assert.equal(sawAngry, true, 'shaking makes the cat cross');
   assert.equal(sawFierce, true, 'cross scruff bares teeth (fierce face)');
   assert.equal(sawFlail, true, 'cross scruff flails its limbs');
-  assert.ok(faintedAt > 0, 'sustained shaking makes it faint');
-  // After fainting, limbs stop fighting: flail decays while still scruffed.
+  assert.ok(faintedAt > 0, 'sustained noisy shaking still makes it faint');
+  // After fainting, limbs stop fighting: flail decays while still scruffed (keep shaking).
   for (let frame = 0; frame < 120; frame++) {
-    e.updateDragVelocity(sign * 0.12, 0);
+    e.updateDragVelocity((rand() * 2 - 1) * 0.5, 0);
     e.update(1 / 60);
     e.scene.updateMatrixWorld();
   }
